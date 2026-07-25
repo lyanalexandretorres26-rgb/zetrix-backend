@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VaultPlay — Marketplace de Contas Verificadas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://sdk.mercadopago.com/js/v2"></script>
+<style>
+  :root{
+    --bg:#0E0F13;
+    --bg-alt:#121319;
+    --panel:#191B22;
+    --panel-alt:#20232C;
+    --border:#2A2E38;
+    --border-soft:#22242C;
+    --text:#EDEEF2;
+    --text-muted:#9096A6;
+    --text-dim:#5B6072;
+    --accent:#8B5CF6;
+    --accent-soft:rgba(139,92,246,.14);
+    --teal:#2DD4BF;
+    --teal-soft:rgba(45,212,191,.14);
+    --tier-comum:#6B7280;
+    --tier-raro:#3B82F6;
+    --tier-epico:#8B5CF6;
+    --tier-lendario:#F5B942;
+    --danger:#EF5A5A;
+    --radius:14px;
+    --radius-sm:8px;
+    --shadow:0 8px 30px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(139,92,246,.10), transparent 60%),
+      radial-gradient(900px 500px at -10% 20%, rgba(45,212,191,.06), transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font-family:'Manrope',sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3,h4,.display{
+    font-family:'Rajdhani',sans-serif;
+    text-transform:uppercase;
+    letter-spacing:.02em;
+    margin:0;
+  }
+  .mono{font-family:'JetBrains Mono',monospace;}
+  a{color:inherit;text-decoration:none;}
+  button{font-family:inherit;cursor:pointer;}
+  img{max-width:100%;display:block;}
+  .wrap{max-width:1240px;margin:0 auto;padding:0 24px;}
+  ::selection{background:var(--accent);color:#fff;}
+  :focus-visible{outline:2px solid var(--teal);outline-offset:2px;}
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:.001ms !important; transition-duration:.001ms !important;}
+  }
+
+  /* ---------- HEADER ---------- */
+  header{
+    position:sticky; top:0; z-index:100;
+    background:rgba(14,15,19,.85);
+    backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--border-soft);
+  }
+  .header-inner{
+    display:flex; align-items:center; gap:28px;
+    height:76px;
+  }
+  .logo{
+    display:flex; align-items:center; gap:10px;
+    font-family:'Rajdhani',sans-serif; font-weight:700; font-size:22px;
+    letter-spacing:.03em; white-space:nowrap;
+  }
+  .logo-mark{
+    width:34px; height:34px; border-radius:9px;
+    background:linear-gradient(135deg,var(--accent),#5b3fd9);
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 0 0 1px rgba(255,255,255,.06), 0 6px 18px rgba(139,92,246,.35);
+    font-size:16px;
+  }
+  nav.main-nav{display:flex; gap:22px; font-size:14px; font-weight:600; color:var(--text-muted);}
+  nav.main-nav a{padding:8px 2px; border-bottom:2px solid transparent; transition:.15s;}
+  nav.main-nav a:hover{color:var(--text); border-color:var(--accent);}
+  .header-right{margin-left:auto; display:flex; align-items:center; gap:14px;}
+  .search-box{
+    display:flex; align-items:center; gap:8px;
+    background:var(--panel); border:1px solid var(--border);
+    border-radius:999px; padding:9px 16px; width:280px;
+    transition:.15s;
+  }
+  .search-box:focus-within{border-color:var(--accent);}
+  .search-box input{
+    background:none; border:none; outline:none; color:var(--text);
+    font-size:13px; width:100%;
+  }
+  .search-box input::placeholder{color:var(--text-dim);}
+  .icon-btn{
+    position:relative;
+    width:40px; height:40px; border-radius:10px;
+    background:var(--panel); border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center;
+    color:var(--text); font-size:16px; transition:.15s;
+  }
+  .icon-btn:hover{border-color:var(--accent); color:var(--accent);}
+  .badge-count{
+    position:absolute; top:-6px; right:-6px;
+    background:var(--teal); color:#06201c;
+    font-size:10px; font-weight:800; font-family:'Manrope';
+    min-width:18px; height:18px; border-radius:999px;
+    display:flex; align-items:center; justify-content:center; padding:0 4px;
+  }
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    padding:11px 22px; border-radius:10px; border:1px solid transparent;
+    font-weight:700; font-size:14px; cursor:pointer; transition:.15s;
+  }
+  .btn-primary{background:var(--accent); color:#fff;}
+  .btn-primary:hover{background:#7c4bef; box-shadow:0 6px 20px rgba(139,92,246,.35);}
+  .btn-ghost{background:transparent; border-color:var(--border); color:var(--text);}
+  .btn-ghost:hover{border-color:var(--teal); color:var(--teal);}
+  .btn-sm{padding:8px 14px; font-size:13px;}
+  .hamburger{display:none; background:none; border:none; color:var(--text); font-size:22px;}
+
+  /* ---------- HERO ---------- */
+  .hero{padding:64px 0 40px; border-bottom:1px solid var(--border-soft); overflow:hidden; position:relative;}
+  .hero-grid{display:grid; grid-template-columns:1.1fr .9fr; gap:50px; align-items:center;}
+  .eyebrow{
+    display:inline-flex; align-items:center; gap:8px;
+    color:var(--teal); font-size:12px; font-weight:700; letter-spacing:.12em;
+    text-transform:uppercase; margin-bottom:18px;
+  }
+  .eyebrow::before{content:''; width:7px; height:7px; border-radius:50%; background:var(--teal); box-shadow:0 0 10px var(--teal);}
+  .hero h1{font-size:52px; line-height:1.02; font-weight:700;}
+  .hero h1 span{color:var(--accent);}
+  .hero p.lead{color:var(--text-muted); font-size:16px; line-height:1.6; margin:20px 0 28px; max-width:480px;}
+  .hero-ctas{display:flex; gap:14px; margin-bottom:34px;}
+  .trust-row{display:flex; gap:26px; flex-wrap:wrap;}
+  .trust-item{display:flex; align-items:center; gap:8px; font-size:13px; color:var(--text-muted); font-weight:600;}
+  .trust-item b{color:var(--text); font-family:'Rajdhani'; font-size:20px; font-weight:700;}
+
+  /* Featured "inventory slot" showcase */
+  .showcase{
+    position:relative; background:var(--panel);
+    border:1px solid var(--border); border-radius:20px; padding:26px;
+    box-shadow:var(--shadow);
+  }
+  .showcase::before{
+    content:''; position:absolute; inset:-1px; border-radius:20px; padding:1px;
+    background:linear-gradient(135deg, rgba(139,92,246,.5), transparent 40%, rgba(45,212,191,.35));
+    -webkit-mask:linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite:xor; mask-composite:exclude; pointer-events:none;
+  }
+  .showcase-label{display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;}
+  .showcase-label span{font-size:12px; color:var(--text-dim); text-transform:uppercase; letter-spacing:.1em; font-weight:700;}
+  .slot-frame{
+    aspect-ratio:16/10; border-radius:14px; position:relative;
+    background:linear-gradient(160deg,#232637,#171922);
+    border:1px solid var(--border); display:flex; align-items:center; justify-content:center;
+    overflow:hidden; margin-bottom:16px;
+  }
+  .slot-frame .glyph{font-size:64px; filter:drop-shadow(0 8px 24px rgba(139,92,246,.4));}
+  .slot-frame .corner{position:absolute; width:16px; height:16px; border-color:var(--accent); opacity:.7;}
+  .slot-frame .c-tl{top:10px; left:10px; border-top:2px solid; border-left:2px solid;}
+  .slot-frame .c-br{bottom:10px; right:10px; border-bottom:2px solid; border-right:2px solid;}
+  .showcase-meta{display:flex; justify-content:space-between; align-items:flex-end;}
+  .showcase-meta h3{font-size:20px;}
+  .showcase-meta .price{font-family:'Rajdhani'; font-size:26px; font-weight:700; color:var(--teal);}
+
+  /* ---------- SECTION HEADINGS ---------- */
+  .section{padding:56px 0;}
+  .section-head{display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:28px; gap:20px; flex-wrap:wrap;}
+  .section-head h2{font-size:30px; font-weight:700;}
+  .section-head p{color:var(--text-muted); font-size:14px; margin-top:6px;}
+
+  /* ---------- CATEGORY STRIP ---------- */
+  .cat-strip{display:flex; gap:12px; overflow-x:auto; padding-bottom:6px;}
+  .cat-chip{
+    flex:0 0 auto; display:flex; align-items:center; gap:8px;
+    padding:9px 16px; border-radius:999px; border:1px solid var(--border);
+    background:var(--panel); font-size:13px; font-weight:700; color:var(--text-muted);
+    transition:.15s;
+  }
+  .cat-chip:hover{color:var(--text);}
+  .cat-chip.active{background:var(--accent-soft); border-color:var(--accent); color:var(--accent);}
+
+  /* ---------- CATALOG LAYOUT ---------- */
+  .catalog{display:grid; grid-template-columns:230px 1fr; gap:30px; align-items:start;}
+  .filters{
+    background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
+    padding:20px; position:sticky; top:96px;
+  }
+  .filters h4{font-size:13px; letter-spacing:.08em; color:var(--text-dim); margin-bottom:14px;}
+  .filter-group{margin-bottom:22px;}
+  .filter-group label{
+    display:flex; align-items:center; gap:9px; font-size:13.5px;
+    color:var(--text-muted); margin-bottom:10px; cursor:pointer; font-weight:600;
+  }
+  .filter-group input[type=checkbox]{accent-color:var(--accent); width:15px; height:15px;}
+  .range-row{display:flex; gap:8px;}
+  .range-row input{
+    width:100%; background:var(--panel-alt); border:1px solid var(--border);
+    border-radius:8px; padding:8px 10px; color:var(--text); font-size:13px;
+  }
+  .tier-dot{width:9px; height:9px; border-radius:50%; display:inline-block;}
+
+  .catalog-toolbar{display:flex; align-items:center; justify-content:space-between; margin-bottom:18px;}
+  .result-count{font-size:13px; color:var(--text-muted);}
+  select#sortSelect{
+    background:var(--panel); border:1px solid var(--border); color:var(--text);
+    padding:9px 14px; border-radius:10px; font-size:13px; font-weight:600;
+  }
+
+  .grid{display:grid; grid-template-columns:repeat(3, 1fr); gap:20px;}
+  .card{
+    background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
+    padding:16px; position:relative; overflow:hidden; transition:.18s; cursor:pointer;
+    border-left:3px solid var(--tier-comum);
+  }
+  .card:hover{transform:translateY(-3px); border-color:var(--border); box-shadow:0 14px 30px rgba(0,0,0,.4);}
+  .card[data-tier="raro"]{border-left-color:var(--tier-raro);}
+  .card[data-tier="epico"]{border-left-color:var(--tier-epico);}
+  .card[data-tier="lendario"]{border-left-color:var(--tier-lendario);}
+  .card-top{display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;}
+  .tier-tag{
+    font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.08em;
+    padding:3px 9px; border-radius:999px;
+  }
+  .tier-tag.comum{background:rgba(107,114,128,.18); color:#b8bcc4;}
+  .tier-tag.raro{background:rgba(59,130,246,.16); color:#7cb0ff;}
+  .tier-tag.epico{background:var(--accent-soft); color:#b79bff;}
+  .tier-tag.lendario{background:rgba(245,185,66,.16); color:var(--tier-lendario);}
+  .verified-tag{display:flex; align-items:center; gap:5px; font-size:11px; color:var(--teal); font-weight:700;}
+  .card-thumb{
+    aspect-ratio:16/10; border-radius:10px; margin-bottom:14px;
+    background:linear-gradient(160deg,#20232d,#161821);
+    display:flex; align-items:center; justify-content:center; font-size:40px;
+    border:1px solid var(--border-soft);
+  }
+  .card h3{font-size:16px; font-weight:700; text-transform:none; letter-spacing:0; margin-bottom:6px;}
+  .card .game-name{font-size:11.5px; color:var(--text-dim); text-transform:uppercase; letter-spacing:.06em; font-weight:700; margin-bottom:6px;}
+  .card-specs{display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 14px;}
+  .spec-pill{
+    font-size:11px; color:var(--text-muted); background:var(--panel-alt);
+    border:1px solid var(--border-soft); padding:4px 9px; border-radius:6px; font-weight:600;
+  }
+  .card-footer{display:flex; align-items:center; justify-content:space-between;}
+  .price-tag{font-family:'Rajdhani'; font-size:22px; font-weight:700; color:var(--text);}
+  .price-tag small{font-size:11px; color:var(--text-dim); font-weight:600; font-family:'Manrope'; display:block; margin-top:-4px;}
+
+  /* ---------- HOW IT WORKS ---------- */
+  .steps{display:grid; grid-template-columns:repeat(4,1fr); gap:18px;}
+  .step-card{background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:22px;}
+  .step-num{font-family:'Rajdhani'; font-size:34px; font-weight:700; color:var(--accent); margin-bottom:10px;}
+  .step-card h4{font-size:16px; text-transform:none; letter-spacing:0; margin-bottom:8px; font-weight:700;}
+  .step-card p{font-size:13.5px; color:var(--text-muted); line-height:1.55; margin:0;}
+
+  /* ---------- SELL SECTION ---------- */
+  .sell-section{
+    background:var(--panel); border:1px solid var(--border); border-radius:20px;
+    padding:44px; display:grid; grid-template-columns:1fr 1fr; gap:40px;
+  }
+  .sell-section h2{font-size:28px; margin-bottom:14px;}
+  .sell-section p.lead{color:var(--text-muted); font-size:14.5px; line-height:1.6; margin-bottom:22px;}
+  .sell-points{list-style:none; padding:0; margin:0 0 26px;}
+  .sell-points li{display:flex; gap:10px; align-items:flex-start; margin-bottom:12px; font-size:14px; color:var(--text-muted);}
+  .sell-points li::before{content:'✓'; color:var(--teal); font-weight:800;}
+  .form-grid{display:grid; gap:14px;}
+  .form-grid input, .form-grid select, .form-grid textarea{
+    background:var(--panel-alt); border:1px solid var(--border); color:var(--text);
+    padding:12px 14px; border-radius:10px; font-size:14px; font-family:inherit;
+  }
+  .form-grid textarea{resize:vertical; min-height:80px;}
+  .form-grid label{font-size:12.5px; color:var(--text-dim); font-weight:700; text-transform:uppercase; letter-spacing:.05em; margin-bottom:4px; display:block;}
+  .two-col{display:grid; grid-template-columns:1fr 1fr; gap:14px;}
+
+  /* ---------- FAQ ---------- */
+  .faq-item{border-bottom:1px solid var(--border-soft);}
+  .faq-q{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:18px 4px; font-weight:700; font-size:15px; cursor:pointer;
+  }
+  .faq-q .plus{color:var(--accent); font-size:20px; transition:.2s;}
+  .faq-item.open .plus{transform:rotate(45deg);}
+  .faq-a{max-height:0; overflow:hidden; transition:.25s ease; font-size:14px; color:var(--text-muted); line-height:1.6;}
+  .faq-item.open .faq-a{padding-bottom:18px;}
+
+  /* ---------- FOOTER ---------- */
+  footer{border-top:1px solid var(--border-soft); padding:50px 0 26px; margin-top:20px;}
+  .footer-grid{display:grid; grid-template-columns:1.4fr 1fr 1fr 1fr; gap:30px; margin-bottom:36px;}
+  footer h5{font-size:12.5px; color:var(--text-dim); text-transform:uppercase; letter-spacing:.08em; margin-bottom:14px;}
+  footer ul{list-style:none; padding:0; margin:0;}
+  footer li{margin-bottom:10px;}
+  footer a{font-size:13.5px; color:var(--text-muted); transition:.15s;}
+  footer a:hover{color:var(--teal);}
+  .footer-bottom{
+    display:flex; justify-content:space-between; align-items:center;
+    padding-top:22px; border-top:1px solid var(--border-soft); font-size:12.5px; color:var(--text-dim); flex-wrap:wrap; gap:10px;
+  }
+  .pay-icons{display:flex; gap:8px;}
+  .pay-icons span{
+    background:var(--panel); border:1px solid var(--border); border-radius:6px;
+    padding:5px 9px; font-size:11px; font-weight:700; color:var(--text-muted);
+  }
+
+  /* ---------- MODAL: PRODUCT ---------- */
+  .overlay{
+    position:fixed; inset:0; background:rgba(6,7,10,.65); backdrop-filter:blur(3px);
+    display:none; align-items:center; justify-content:center; z-index:1000; padding:20px;
+  }
+  .overlay.active{display:flex;}
+  .modal{
+    background:var(--panel); border:1px solid var(--border); border-radius:18px;
+    max-width:760px; width:100%; max-height:88vh; overflow-y:auto; position:relative;
+    box-shadow:0 30px 80px rgba(0,0,0,.5);
+  }
+  .modal-close{
+    position:absolute; top:16px; right:16px; width:36px; height:36px; border-radius:9px;
+    background:var(--panel-alt); border:1px solid var(--border); color:var(--text);
+    display:flex; align-items:center; justify-content:center; font-size:16px; z-index:2;
+  }
+  .modal-body{padding:30px; display:grid; grid-template-columns:1fr 1fr; gap:28px;}
+  .modal-thumb{
+    aspect-ratio:1/1; border-radius:14px; background:linear-gradient(160deg,#232637,#171922);
+    display:flex; align-items:center; justify-content:center; font-size:90px; border:1px solid var(--border-soft);
+  }
+  .modal-info .game-name{font-size:12px; color:var(--teal); text-transform:uppercase; letter-spacing:.08em; font-weight:800; margin-bottom:8px;}
+  .modal-info h3{font-size:24px; font-weight:700; text-transform:none; margin-bottom:12px;}
+  .modal-price{font-family:'Rajdhani'; font-size:32px; font-weight:700; color:var(--text); margin-bottom:6px;}
+  .modal-price small{display:block; font-family:'Manrope'; font-size:12px; color:var(--text-dim); font-weight:600;}
+  .modal-specs{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:18px 0;}
+  .modal-spec{background:var(--panel-alt); border:1px solid var(--border-soft); border-radius:10px; padding:10px 12px;}
+  .modal-spec span{display:block; font-size:10.5px; color:var(--text-dim); text-transform:uppercase; letter-spacing:.06em; font-weight:700; margin-bottom:3px;}
+  .modal-spec b{font-size:14px; font-family:'Manrope';}
+  .modal-desc{font-size:13.5px; color:var(--text-muted); line-height:1.65; margin-bottom:20px;}
+  .modal-actions{display:flex; gap:10px;}
+  .full-btn{flex:1;}
+  .security-note{
+    margin-top:16px; display:flex; gap:10px; align-items:flex-start;
+    font-size:12px; color:var(--text-dim); background:var(--teal-soft);
+    border:1px solid rgba(45,212,191,.25); padding:12px; border-radius:10px;
+  }
+
+  /* ---------- CART DRAWER ---------- */
+  .drawer-overlay{
+    position:fixed; inset:0; background:rgba(6,7,10,.55); z-index:1000;
+    display:none;
+  }
+  .drawer-overlay.active{display:block;}
+  .drawer{
+    position:fixed; top:0; right:0; height:100%; width:400px; max-width:92vw;
+    background:var(--panel); border-left:1px solid var(--border); z-index:1001;
+    transform:translateX(100%); transition:.28s ease; display:flex; flex-direction:column;
+  }
+  .drawer.active{transform:translateX(0);}
+  .drawer-head{padding:22px 24px; border-bottom:1px solid var(--border-soft); display:flex; justify-content:space-between; align-items:center;}
+  .drawer-head h3{font-size:18px; font-weight:700;}
+  .drawer-body{flex:1; overflow-y:auto; padding:18px 24px;}
+  .cart-item{display:flex; gap:12px; padding:14px 0; border-bottom:1px solid var(--border-soft);}
+  .cart-thumb{width:56px; height:56px; border-radius:8px; background:var(--panel-alt); display:flex; align-items:center; justify-content:center; font-size:24px; flex:0 0 auto; border:1px solid var(--border-soft);}
+  .cart-item-info{flex:1;}
+  .cart-item-info h4{font-size:14px; font-weight:700; text-transform:none; margin-bottom:3px;}
+  .cart-item-info .game-name{font-size:11px; color:var(--text-dim); text-transform:uppercase; font-weight:700;}
+  .cart-item-price{font-family:'Rajdhani'; font-weight:700; font-size:16px;}
+  .remove-item{background:none; border:none; color:var(--text-dim); font-size:12px; margin-top:6px; text-decoration:underline;}
+  .drawer-foot{padding:22px 24px; border-top:1px solid var(--border-soft);}
+  .cart-total-row{display:flex; justify-content:space-between; font-size:15px; font-weight:700; margin-bottom:16px;}
+  .empty-cart{text-align:center; padding:60px 10px; color:var(--text-dim); font-size:13.5px;}
+
+  /* ---------- CHECKOUT ---------- */
+  .checkout-body{padding:30px;}
+  .checkout-step{display:none;}
+  .checkout-step.active{display:block;}
+  .success-box{text-align:center; padding:20px 0;}
+  .success-icon{
+    width:64px; height:64px; border-radius:50%; background:var(--teal-soft);
+    border:1px solid rgba(45,212,191,.3); color:var(--teal); font-size:30px;
+    display:flex; align-items:center; justify-content:center; margin:0 auto 18px;
+  }
+  .order-code{
+    font-family:'JetBrains Mono'; background:var(--panel-alt); border:1px solid var(--border);
+    display:inline-block; padding:8px 16px; border-radius:8px; margin:10px 0 20px; font-size:14px; letter-spacing:.05em;
+  }
+
+  /* ---------- TOAST ---------- */
+  #toastBox{position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:1200; display:flex; flex-direction:column; gap:10px; align-items:center;}
+  .toast{
+    background:var(--panel); border:1px solid var(--teal); color:var(--text);
+    padding:12px 20px; border-radius:10px; font-size:13.5px; font-weight:600;
+    box-shadow:0 10px 30px rgba(0,0,0,.4); display:flex; align-items:center; gap:10px;
+    animation:toastIn .2s ease;
+  }
+  @keyframes toastIn{from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);}}
+
+  /* ---------- RESPONSIVE ---------- */
+  @media (max-width: 980px){
+    nav.main-nav{display:none;}
+    .hero-grid{grid-template-columns:1fr;}
+    .catalog{grid-template-columns:1fr;}
+    .filters{position:static;}
+    .grid{grid-template-columns:repeat(2,1fr);}
+    .steps{grid-template-columns:repeat(2,1fr);}
+    .sell-section{grid-template-columns:1fr; padding:28px;}
+    .footer-grid{grid-template-columns:1fr 1fr;}
+    .search-box{width:180px;}
+  }
+  @media (max-width: 620px){
+    .hamburger{display:block;}
+    .header-right .search-box{display:none;}
+    .hero h1{font-size:36px;}
+    .grid{grid-template-columns:1fr;}
+    .steps{grid-template-columns:1fr;}
+    .modal-body{grid-template-columns:1fr;}
+    .two-col{grid-template-columns:1fr;}
+    .footer-grid{grid-template-columns:1fr;}
+    .drawer{width:100vw;}
+  }
+
+  /* ---------- NOVO: necessário para autenticação, cartão (SDK v2) e QR PIX ---------- */
+  .auth-tabs{display:flex; gap:8px; margin-bottom:18px;}
+  .auth-tab{flex:1; text-align:center; padding:9px; border-radius:8px; border:1px solid var(--border); font-size:13px; font-weight:700; color:var(--text-muted);}
+  .auth-tab.active{background:var(--accent-soft); border-color:var(--accent); color:var(--accent);}
+  .pix-box{text-align:center; padding:10px 0;}
+  .pix-box img{width:180px; height:180px; margin:0 auto 14px; border-radius:10px; border:1px solid var(--border);}
+  .pix-copy{
+    font-family:'JetBrains Mono'; font-size:11.5px; background:var(--panel-alt); border:1px solid var(--border);
+    border-radius:8px; padding:10px; word-break:break-all; margin-bottom:12px; color:var(--text-muted);
+  }
+  .credentials-box{
+    margin-top:16px; text-align:left; background:var(--panel-alt); border:1px solid var(--border-soft);
+    border-radius:10px; padding:14px;
+  }
+  .credentials-box .cred-row{display:flex; justify-content:space-between; padding:6px 0; font-size:13.5px;}
+  .credentials-box .cred-row b{font-family:'JetBrains Mono'; font-size:13px;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap header-inner">
+    <div class="logo"><span class="logo-mark">◆</span> VaultPlay</div>
+    <nav class="main-nav">
+      <a href="#catalogo">Contas</a>
+      <a href="#como-funciona">Como funciona</a>
+      <a href="#faq">Suporte</a>
+    </nav>
+    <div class="header-right">
+      <div class="search-box">
+        <span>🔍</span>
+        <input id="headerSearch" type="text" placeholder="Buscar por jogo, rank...">
+      </div>
+      <button class="icon-btn" id="cartBtn" aria-label="Abrir carrinho">
+        🛒<span class="badge-count" id="cartCount">0</span>
+      </button>
+      <button class="btn btn-primary btn-sm" id="loginBtn">Entrar</button>
+      <button class="hamburger" id="hamburgerBtn" aria-label="Menu">☰</button>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="eyebrow">Marketplace de contas verificadas</div>
+      <h1>Compre e venda contas de jogos<br><span>com segurança real.</span></h1>
+      <p class="lead">Todas as contas passam por verificação manual antes de entrar no catálogo. Entrega imediata, garantia de recuperação e suporte humano em cada transação.</p>
+      <div class="hero-ctas">
+        <a href="#catalogo" class="btn btn-primary">Ver contas disponíveis</a>
+      </div>
+      <div class="trust-row">
+        <div class="trust-item"><b>12.400+</b> contas vendidas</div>
+        <div class="trust-item"><b>4.9/5</b> avaliação média</div>
+        <div class="trust-item"><b>100%</b> garantia de entrega</div>
+      </div>
+    </div>
+    <div class="showcase">
+      <div class="showcase-label">
+        <span>Destaque da semana</span>
+        <span class="tier-tag lendario">Lendário</span>
+      </div>
+      <div class="slot-frame">
+        <div class="corner c-tl"></div>
+        <div class="glyph">👑</div>
+        <div class="corner c-br"></div>
+      </div>
+      <div class="showcase-meta">
+        <h3>Valorant · Imortal 3</h3>
+        <div class="price">R$ 1.249</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="catalogo">
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <h2>Catálogo de contas</h2>
+        <p>Filtre por jogo, faixa de preço e nível de verificação.</p>
+      </div>
+    </div>
+    <div class="cat-strip" id="catStrip"></div>
+
+    <div class="catalog" style="margin-top:26px;">
+      <aside class="filters">
+        <h4>Faixa de preço</h4>
+        <div class="filter-group">
+          <div class="range-row">
+            <input type="number" id="minPrice" placeholder="Mín">
+            <input type="number" id="maxPrice" placeholder="Máx">
+          </div>
+        </div>
+        <h4>Raridade</h4>
+        <div class="filter-group" id="tierFilters">
+          <label><input type="checkbox" value="comum" checked><span class="tier-dot" style="background:var(--tier-comum)"></span> Comum</label>
+          <label><input type="checkbox" value="raro" checked><span class="tier-dot" style="background:var(--tier-raro)"></span> Raro</label>
+          <label><input type="checkbox" value="epico" checked><span class="tier-dot" style="background:var(--tier-epico)"></span> Épico</label>
+          <label><input type="checkbox" value="lendario" checked><span class="tier-dot" style="background:var(--tier-lendario)"></span> Lendário</label>
+        </div>
+        <h4>Outros</h4>
+        <div class="filter-group">
+          <label><input type="checkbox" id="onlyVerified"> Apenas verificadas</label>
+        </div>
+        <button class="btn btn-ghost btn-sm" style="width:100%;" id="clearFilters">Limpar filtros</button>
+      </aside>
+
+      <div>
+        <div class="catalog-toolbar">
+          <span class="result-count" id="resultCount">0 contas encontradas</span>
+          <select id="sortSelect">
+            <option value="relevance">Mais relevantes</option>
+            <option value="price-asc">Menor preço</option>
+            <option value="price-desc">Maior preço</option>
+          </select>
+        </div>
+        <div class="grid" id="productGrid"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="como-funciona">
+  <div class="wrap">
+    <div class="section-head">
+      <div><h2>Como funciona</h2><p>Do clique à entrega, em quatro passos.</p></div>
+    </div>
+    <div class="steps">
+      <div class="step-card"><div class="step-num">01</div><h4>Escolha a conta</h4><p>Filtre por jogo, rank e orçamento no catálogo verificado.</p></div>
+      <div class="step-card"><div class="step-num">02</div><h4>Pagamento seguro</h4><p>O valor fica retido até a confirmação de entrega.</p></div>
+      <div class="step-card"><div class="step-num">03</div><h4>Entrega dos dados</h4><p>Login, senha e recuperação chegam direto na sua área de compras.</p></div>
+      <div class="step-card"><div class="step-num">04</div><h4>Garantia ativa</h4><p>7 dias de garantia contra recuperação indevida pelo vendedor.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="faq">
+  <div class="wrap" style="max-width:820px;">
+    <div class="section-head"><div><h2>Perguntas frequentes</h2></div></div>
+    <div id="faqList"></div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <div class="logo" style="margin-bottom:14px;"><span class="logo-mark">◆</span> VaultPlay</div>
+        <p style="font-size:13.5px; color:var(--text-muted); line-height:1.6; max-width:280px;">Marketplace independente de contas de jogos. Este é um projeto de demonstração — nenhuma venda real é processada.</p>
+      </div>
+      <div>
+        <h5>Plataforma</h5>
+        <ul>
+          <li><a href="#catalogo">Catálogo</a></li>
+          <li><a href="#como-funciona">Como funciona</a></li>
+        </ul>
+      </div>
+      <div>
+        <h5>Suporte</h5>
+        <ul>
+          <li><a href="#faq">Central de ajuda</a></li>
+          <li><a href="#">Política de garantia</a></li>
+          <li><a href="#">Fale conosco</a></li>
+        </ul>
+      </div>
+      <div>
+        <h5>Legal</h5>
+        <ul>
+          <li><a href="#">Termos de uso</a></li>
+          <li><a href="#">Privacidade</a></li>
+          <li><a href="#">Reembolso</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2026 VaultPlay — protótipo de demonstração.</span>
+      <div class="pay-icons">
+        <span>PIX</span><span>Cartão</span><span>Boleto</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<!-- Product Modal -->
+<div class="overlay" id="productOverlay">
+  <div class="modal">
+    <button class="modal-close" id="closeModal">✕</button>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<!-- Auth Modal (novo — necessário para login/cadastro real) -->
+<div class="overlay" id="authOverlay">
+  <div class="modal" style="max-width:420px;">
+    <button class="modal-close" id="closeAuth">✕</button>
+    <div class="checkout-body">
+      <div class="auth-tabs">
+        <div class="auth-tab active" id="tabLogin">Entrar</div>
+        <div class="auth-tab" id="tabRegister">Criar conta</div>
+      </div>
+      <div class="form-grid" id="loginFields">
+        <div><label>E-mail</label><input type="email" id="authLoginEmail" placeholder="voce@email.com"></div>
+        <div><label>Senha</label><input type="password" id="authLoginSenha" placeholder="••••••••"></div>
+        <button class="btn btn-primary" id="doLogin">Entrar</button>
+      </div>
+      <div class="form-grid" id="registerFields" style="display:none;">
+        <div><label>Nome</label><input type="text" id="authRegNome" placeholder="Seu nome"></div>
+        <div><label>E-mail</label><input type="email" id="authRegEmail" placeholder="voce@email.com"></div>
+        <div><label>Senha</label><input type="password" id="authRegSenha" placeholder="Mínimo 6 caracteres"></div>
+        <button class="btn btn-primary" id="doRegister">Criar conta</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Checkout Modal -->
+<div class="overlay" id="checkoutOverlay">
+  <div class="modal" style="max-width:520px;">
+    <button class="modal-close" id="closeCheckout">✕</button>
+    <div class="checkout-body">
+      <div class="checkout-step active" id="checkoutFormStep">
+        <h3 style="font-size:20px; margin-bottom:6px;">Finalizar compra</h3>
+        <p style="color:var(--text-muted); font-size:13px; margin-bottom:20px;">Simulação de pagamento — nenhum dado é enviado a um servidor real.</p>
+        <div class="form-grid">
+          <div><label>Nome completo</label><input type="text" id="checkoutName" placeholder="Seu nome"></div>
+          <div><label>E-mail</label><input type="email" id="checkoutEmail" placeholder="voce@email.com"></div>
+          <div>
+            <label>Forma de pagamento</label>
+            <select id="checkoutPay">
+              <option value="pix">PIX</option>
+              <option value="credit_card">Cartão de crédito</option>
+            </select>
+          </div>
+
+          <!-- NOVO: campos exigidos pelo SDK v2 do Mercado Pago para tokenizar o cartão
+               no próprio navegador (o número do cartão nunca é enviado ao nosso backend) -->
+          <form id="form-checkout" style="display:none;" class="form-grid">
+            <div><label>Número do cartão</label><input type="text" id="form-checkout__cardNumber" placeholder="0000 0000 0000 0000"></div>
+            <div class="two-col">
+              <div><label>Validade (MM/AA)</label><input type="text" id="form-checkout__expirationDate" placeholder="MM/AA"></div>
+              <div><label>CVV</label><input type="text" id="form-checkout__securityCode" placeholder="123"></div>
+            </div>
+            <div><label>Nome impresso no cartão</label><input type="text" id="form-checkout__cardholderName" placeholder="Como está no cartão"></div>
+            <div class="two-col">
+              <div>
+                <label>Tipo de documento</label>
+                <select id="form-checkout__identificationType"></select>
+              </div>
+              <div><label>CPF do titular</label><input type="text" id="form-checkout__identificationNumber" placeholder="Somente números"></div>
+            </div>
+            <select id="form-checkout__issuer" style="display:none;"></select>
+            <select id="form-checkout__installments" style="display:none;"></select>
+          </form>
+
+          <!-- NOVO: área de exibição do QR Code PIX gerado pelo Mercado Pago -->
+          <div id="pixArea" class="pix-box" style="display:none;">
+            <img id="pixQrImg" alt="QR Code PIX">
+            <div class="pix-copy" id="pixCopyCode">—</div>
+            <button class="btn btn-ghost btn-sm" id="pixCopyBtn" type="button">Copiar código PIX</button>
+            <p style="color:var(--text-dim); font-size:12px; margin-top:10px;">Aguardando confirmação do pagamento...</p>
+          </div>
+
+          <div class="cart-total-row" style="margin-top:6px;"><span>Total</span><span id="checkoutTotal">R$ 0</span></div>
+          <button class="btn btn-primary" id="confirmPurchase">Confirmar pagamento</button>
+        </div>
+      </div>
+      <div class="checkout-step" id="checkoutSuccessStep">
+        <div class="success-box">
+          <div class="success-icon">✓</div>
+          <h3 style="font-size:20px;">Pagamento confirmado</h3>
+          <p style="color:var(--text-muted); font-size:13.5px; margin:10px 0;">Seu pedido foi registrado. Em um ambiente real, os dados de acesso seriam enviados por e-mail e liberados na sua conta.</p>
+          <div class="order-code" id="orderCode">#VP-000000</div>
+
+          <!-- NOVO: exibição dos dados de acesso entregues após aprovação do pagamento -->
+          <div class="credentials-box" id="deliveredCredentials" style="display:none;">
+            <div class="cred-row"><span>Login</span><b id="deliveredLogin"></b></div>
+            <div class="cred-row"><span>Senha</span><b id="deliveredPassword"></b></div>
+          </div>
+
+          <button class="btn btn-ghost" id="backToShopping" style="width:100%; margin-top:14px;">Voltar às compras</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Cart Drawer -->
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<div class="drawer" id="cartDrawer">
+  <div class="drawer-head">
+    <h3>Seu carrinho</h3>
+    <button class="modal-close" id="closeDrawer" style="position:static;">✕</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-foot">
+    <div class="cart-total-row"><span>Total</span><span id="drawerTotal">R$ 0</span></div>
+    <button class="btn btn-primary" id="goCheckout" style="width:100%;">Finalizar compra</button>
+  </div>
+</div>
+
+<div id="toastBox"></div>
+
+<script>
+/* ================= DATA ================= */
+const GAME_ICONS = {
+  "Valorant":"🎯","League of Legends":"⚔️","CS2":"🔫","Fortnite":"🪂",
+  "Free Fire":"🔥","Genshin Impact":"⚡","Roblox":"🧱","Minecraft":"⛏️"
+};
+
+// NOVO: URL base do backend Flask (conforme regra do projeto)
+const API_BASE = 'https://zetrix-backend.onrender.com';
+
+// ACCOUNTS agora começa vazio e é preenchido por loadAccounts() a partir da API.
+// Todo o restante da lógica de filtro/ordenação/render abaixo permanece inalterado.
+let ACCOUNTS = [
+  {id:1, game:"Valorant", title:"Imortal 3 · Full skins Reaver", price:1249, rank:"Imortal 3", level:210, skins:38, verified:true, tier:"lendario", desc:"Conta com coleção completa Reaver e Elderflame, todos os agentes desbloqueados, e-mail original inclusas na transferência."},
+  {id:2, game:"League of Legends", title:"Diamante 2 · +40 skins", price:389, rank:"Diamante 2", level:180, skins:41, verified:true, tier:"epico", desc:"Conta antiga (6 anos), sem punições, com skins raras de eventos e todos os campeões liberados."},
+  {id:3, game:"CS2", title:"Global Elite · Inventário premium", price:2199, rank:"Global Elite", level:0, skins:22, verified:true, tier:"lendario", desc:"Inventário avaliado em mercado com facas e luvas raras. Prime status ativo desde 2019."},
+  {id:4, game:"Fortnite", title:"Battle Pass completo + raros", price:159, rank:"—", level:120, skins:65, verified:false, tier:"raro", desc:"Mais de 60 skins incluindo itens de coleções encerradas. Todos os battle pass de 2021 a 2024."},
+  {id:5, game:"Free Fire", title:"Nível máximo · Personagens raros", price:99, rank:"Heroico", level:80, skins:30, verified:true, tier:"comum", desc:"Conta com todos os personagens evoluídos e skins de armas exclusivas de eventos antigos."},
+  {id:6, game:"Valorant", title:"Ascendente 1 · Conta limpa", price:229, rank:"Ascendente 1", level:95, skins:12, verified:true, tier:"raro", desc:"Ótima conta para quem quer subir de elo rápido, poucas skins mas sem histórico de punições."},
+  {id:7, game:"Genshin Impact", title:"AR60 · 12 personagens 5★", price:679, rank:"AR 60", level:60, skins:12, verified:true, tier:"epico", desc:"Conta endgame com times completos para abismo espiral, várias armas sinalizadas 5 estrelas."},
+  {id:8, game:"League of Legends", title:"Ouro 4 · Conta iniciante", price:69, rank:"Ouro 4", level:65, skins:6, verified:false, tier:"comum", desc:"Conta simples para quem está começando, poucos campeões mas boa base de runas."},
+  {id:9, game:"CS2", title:"Águia Mestre · Skins básicas", price:249, rank:"Águia Mestre", level:0, skins:8, verified:true, tier:"raro", desc:"Boa conta para ranked, sem VAC ban, com algumas skins StatTrak de entrada."},
+  {id:10, game:"Roblox", title:"Conta premium · Robux e itens", price:139, rank:"—", level:0, skins:0, verified:true, tier:"comum", desc:"Conta com assinatura premium ativa e diversos itens limitados de eventos."},
+  {id:11, game:"Fortnite", title:"Coleção OG · Skins temporada 1-3", price:899, rank:"—", level:250, skins:120, verified:true, tier:"lendario", desc:"Uma das contas mais raras do catálogo: skins exclusivas das primeiras temporadas do jogo."},
+  {id:12, game:"Minecraft", title:"Conta Java + Bedrock", price:59, rank:"—", level:0, skins:0, verified:false, tier:"comum", desc:"Conta migrada com acesso Java e Bedrock, sem histórico de banimentos em servidores."}
+];
+
+async function loadAccounts(){
+  try{
+    const res = await fetch(`${API_BASE}/api/accounts`, { credentials:'include' });
+    ACCOUNTS = await res.json();
+  }catch(err){
+    console.error('Falha ao carregar contas da API', err);
+    showToast('Não foi possível carregar o catálogo. Verifique se o backend está rodando.');
+  }
+}
+
+let cart = JSON.parse(localStorage.getItem('vp_cart') || '[]');
+let activeGame = 'Todos';
+let activeProduct = null;
+
+// NOVO: estado de autenticação
+let currentUser = null;
+async function checkAuth(){
+  try{
+    const res = await fetch(`${API_BASE}/api/auth/me`, { credentials:'include' });
+    const data = await res.json();
+    currentUser = data.autenticado ? data : null;
+    document.getElementById('loginBtn').textContent = currentUser ? 'Minha conta' : 'Entrar';
+  }catch(err){ /* backend offline: mantém comportamento visual padrão */ }
+}
+
+/* ================= RENDER: CATEGORY STRIP ================= */
+function renderCatStrip(){
+  const games = ['Todos', ...new Set(ACCOUNTS.map(a=>a.game))];
+  const strip = document.getElementById('catStrip');
+  strip.innerHTML = games.map(g=>`
+    <button class="cat-chip ${g===activeGame?'active':''}" data-game="${g}">
+      ${g!=='Todos' ? (GAME_ICONS[g]||'🎮')+' ' : '✦ '}${g}
+    </button>`).join('');
+  strip.querySelectorAll('.cat-chip').forEach(btn=>{
+    btn.addEventListener('click', ()=>{ activeGame = btn.dataset.game; renderCatStrip(); renderGrid(); });
+  });
+}
+
+/* ================= RENDER: PRODUCT GRID ================= */
+function getFilteredSorted(){
+  const search = document.getElementById('headerSearch').value.trim().toLowerCase();
+  const min = parseFloat(document.getElementById('minPrice').value) || 0;
+  const max = parseFloat(document.getElementById('maxPrice').value) || Infinity;
+  const checkedTiers = [...document.querySelectorAll('#tierFilters input:checked')].map(i=>i.value);
+  const onlyVerified = document.getElementById('onlyVerified').checked;
+  const sort = document.getElementById('sortSelect').value;
+
+  let list = ACCOUNTS.filter(a=>{
+    if(activeGame !== 'Todos' && a.game !== activeGame) return false;
+    if(search && !(a.title.toLowerCase().includes(search) || a.game.toLowerCase().includes(search) || a.rank.toLowerCase().includes(search))) return false;
+    if(a.price < min || a.price > max) return false;
+    if(!checkedTiers.includes(a.tier)) return false;
+    if(onlyVerified && !a.verified) return false;
+    return true;
+  });
+
+  if(sort==='price-asc') list.sort((a,b)=>a.price-b.price);
+  else if(sort==='price-desc') list.sort((a,b)=>b.price-a.price);
+
+  return list;
+}
+
+function tierLabel(t){
+  return {comum:'Comum', raro:'Raro', epico:'Épico', lendario:'Lendário'}[t];
+}
+
+function renderGrid(){
+  const list = getFilteredSorted();
+  document.getElementById('resultCount').textContent = `${list.length} conta${list.length!==1?'s':''} encontrada${list.length!==1?'s':''}`;
+  const grid = document.getElementById('productGrid');
+
+  if(list.length===0){
+    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:50px 10px; color:var(--text-dim); font-size:13.5px;">
+      Nenhuma conta encontrada com esses filtros. Tente ajustar a busca ou limpar os filtros.
+    </div>`;
+    return;
+  }
+
+  grid.innerHTML = list.map(a=>`
+    <div class="card" data-tier="${a.tier}" data-id="${a.id}">
+      <div class="card-top">
+        <span class="tier-tag ${a.tier}">${tierLabel(a.tier)}</span>
+        ${a.verified ? '<span class="verified-tag">✓ Verificada</span>' : '<span class="verified-tag" style="color:var(--text-dim)">Em análise</span>'}
+      </div>
+      <div class="card-thumb">${GAME_ICONS[a.game]||'🎮'}</div>
+      <div class="game-name">${a.game}</div>
+      <h3>${a.title}</h3>
+      <div class="card-specs">
+        <span class="spec-pill">${a.rank}</span>
+        <span class="spec-pill">${a.skins} skins</span>
+      </div>
+      <div class="card-footer">
+        <div class="price-tag">R$ ${a.price}<small>à vista</small></div>
+        <button class="btn btn-primary btn-sm add-to-cart" data-id="${a.id}">Comprar</button>
+      </div>
+    </div>
+  `).join('');
+
+  grid.querySelectorAll('.card').forEach(card=>{
+    card.addEventListener('click', (e)=>{
+      if(e.target.classList.contains('add-to-cart')) return;
+      openProductModal(parseInt(card.dataset.id));
+    });
+  });
+  grid.querySelectorAll('.add-to-cart').forEach(btn=>{
+    btn.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      addToCart(parseInt(btn.dataset.id));
+    });
+  });
+}
+
+/* ================= PRODUCT MODAL ================= */
+function openProductModal(id){
+  const a = ACCOUNTS.find(x=>x.id===id);
+  activeProduct = a;
+  document.getElementById('modalBody').innerHTML = `
+    <div class="modal-thumb">${GAME_ICONS[a.game]||'🎮'}</div>
+    <div class="modal-info">
+      <div class="game-name">${a.game} ${a.verified?'· ✓ Verificada':''}</div>
+      <h3>${a.title}</h3>
+      <div class="modal-price">R$ ${a.price}<small>Pagamento único, entrega imediata</small></div>
+      <div class="modal-specs">
+        <div class="modal-spec"><span>Rank</span><b>${a.rank}</b></div>
+        <div class="modal-spec"><span>Nível</span><b>${a.level || '—'}</b></div>
+        <div class="modal-spec"><span>Skins</span><b>${a.skins}</b></div>
+        <div class="modal-spec"><span>Raridade</span><b>${tierLabel(a.tier)}</b></div>
+      </div>
+      <p class="modal-desc">${a.desc}</p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost full-btn" id="modalAddCart">Adicionar ao carrinho</button>
+        <button class="btn btn-primary full-btn" id="modalBuyNow">Comprar agora</button>
+      </div>
+      <div class="security-note">🛡️ <span>Conta protegida por garantia de 7 dias contra recuperação indevida pelo vendedor original.</span></div>
+    </div>
+  `;
+  document.getElementById('modalAddCart').addEventListener('click', ()=>{ addToCart(a.id); });
+  document.getElementById('modalBuyNow').addEventListener('click', ()=>{
+    addToCart(a.id, true);
+    openCheckout();
+  });
+  document.getElementById('productOverlay').classList.add('active');
+}
+document.getElementById('closeModal').addEventListener('click', ()=> document.getElementById('productOverlay').classList.remove('active'));
+document.getElementById('productOverlay').addEventListener('click', (e)=>{ if(e.target.id==='productOverlay') e.currentTarget.classList.remove('active'); });
+
+/* ================= CART ================= */
+function saveCart(){ localStorage.setItem('vp_cart', JSON.stringify(cart)); }
+
+function addToCart(id, silent){
+  if(cart.includes(id)){
+    if(!silent) showToast('Essa conta já está no seu carrinho.');
+    return;
+  }
+  cart.push(id);
+  saveCart();
+  updateCartCount();
+  if(!silent) showToast('Conta adicionada ao carrinho!');
+}
+
+function removeFromCart(id){
+  cart = cart.filter(x=>x!==id);
+  saveCart();
+  updateCartCount();
+  renderDrawer();
+}
+
+function updateCartCount(){
+  document.getElementById('cartCount').textContent = cart.length;
+}
+
+function cartAccounts(){
+  return cart.map(id=>ACCOUNTS.find(a=>a.id===id)).filter(Boolean);
+}
+
+function cartTotal(){
+  return cartAccounts().reduce((sum,a)=>sum+a.price,0);
+}
+
+function renderDrawer(){
+  const items = cartAccounts();
+  const body = document.getElementById('drawerBody');
+  if(items.length===0){
+    body.innerHTML = `<div class="empty-cart">Seu carrinho está vazio.<br>Explore o catálogo e adicione uma conta.</div>`;
+  } else {
+    body.innerHTML = items.map(a=>`
+      <div class="cart-item">
+        <div class="cart-thumb">${GAME_ICONS[a.game]||'🎮'}</div>
+        <div class="cart-item-info">
+          <div class="game-name">${a.game}</div>
+          <h4>${a.title}</h4>
+          <button class="remove-item" data-id="${a.id}">Remover</button>
+        </div>
+        <div class="cart-item-price">R$ ${a.price}</div>
+      </div>
+    `).join('');
+    body.querySelectorAll('.remove-item').forEach(btn=>{
+      btn.addEventListener('click', ()=> removeFromCart(parseInt(btn.dataset.id)));
+    });
+  }
+  document.getElementById('drawerTotal').textContent = `R$ ${cartTotal()}`;
+}
+
+function openDrawer(){
+  renderDrawer();
+  document.getElementById('cartDrawer').classList.add('active');
+  document.getElementById('drawerOverlay').classList.add('active');
+}
+function closeDrawerFn(){
+  document.getElementById('cartDrawer').classList.remove('active');
+  document.getElementById('drawerOverlay').classList.remove('active');
+}
+document.getElementById('cartBtn').addEventListener('click', openDrawer);
+document.getElementById('closeDrawer').addEventListener('click', closeDrawerFn);
+document.getElementById('drawerOverlay').addEventListener('click', closeDrawerFn);
+
+/* ================= CHECKOUT (integrado ao backend + Mercado Pago) ================= */
+// NOVO: chave pública do Mercado Pago, usada só no navegador para tokenizar cartão.
+// Troque pelo valor real de MP_PUBLIC_KEY (a mesma que está no .env do backend).
+const MP_PUBLIC_KEY = 'TEST-4428ad61-adf6-4bc3-861b-883837143132';
+let mp = null;
+let cardForm = null;
+let checkoutQueue = [];   // fila de conta_id ainda não pagos nesta sessão de checkout
+let pixPollTimer = null;
+
+function openCheckout(){
+  if(cartAccounts().length===0){ showToast('Seu carrinho está vazio.'); return; }
+  if(!currentUser){
+    showToast('Entre na sua conta para finalizar a compra.');
+    document.getElementById('authOverlay').classList.add('active');
+    return;
+  }
+  checkoutQueue = [...cart];
+  document.getElementById('pixArea').style.display = 'none';
+  document.getElementById('form-checkout').style.display = 'none';
+  document.getElementById('checkoutFormStep').classList.add('active');
+  document.getElementById('checkoutSuccessStep').classList.remove('active');
+  document.getElementById('deliveredCredentials').style.display = 'none';
+  document.getElementById('checkoutTotal').textContent = `R$ ${cartTotal()}`;
+  document.getElementById('checkoutOverlay').classList.add('active');
+  closeDrawerFn();
+  document.getElementById('productOverlay').classList.remove('active');
+  togglePaymentFields();
+}
+document.getElementById('goCheckout').addEventListener('click', openCheckout);
+document.getElementById('closeCheckout').addEventListener('click', ()=> { document.getElementById('checkoutOverlay').classList.remove('active'); clearInterval(pixPollTimer); });
+document.getElementById('checkoutOverlay').addEventListener('click', (e)=>{ if(e.target.id==='checkoutOverlay'){ e.currentTarget.classList.remove('active'); clearInterval(pixPollTimer); } });
+
+function togglePaymentFields(){
+  const method = document.getElementById('checkoutPay').value;
+  document.getElementById('form-checkout').style.display = method==='credit_card' ? 'grid' : 'none';
+  document.getElementById('pixArea').style.display = 'none';
+  if(method==='credit_card' && window.MercadoPago){
+    if(!mp) mp = new MercadoPago(MP_PUBLIC_KEY, { locale:'pt-BR' });
+    if(cardForm) return; // já montado
+    cardForm = mp.cardForm({
+      amount: String(cartTotal()),
+      iframe: true,
+      form: {
+        id: "form-checkout",
+        cardNumber: { id:"form-checkout__cardNumber", placeholder:"Número do cartão" },
+        expirationDate: { id:"form-checkout__expirationDate", placeholder:"MM/AA" },
+        securityCode: { id:"form-checkout__securityCode", placeholder:"CVV" },
+        cardholderName: { id:"form-checkout__cardholderName", placeholder:"Titular" },
+        issuer: { id:"form-checkout__issuer", placeholder:"Banco emissor" },
+        installments: { id:"form-checkout__installments", placeholder:"Parcelas" },
+        identificationType: { id:"form-checkout__identificationType", placeholder:"Tipo de documento" },
+        identificationNumber: { id:"form-checkout__identificationNumber", placeholder:"CPF" },
+        cardholderEmail: { id:"checkoutEmail", placeholder:"E-mail" }
+      },
+      callbacks: {
+        onFormMounted: error => { if(error) console.warn('Erro ao montar formulário de cartão', error); },
+        onSubmit: event => event.preventDefault()
+      }
+    });
+  }
+}
+document.getElementById('checkoutPay').addEventListener('change', togglePaymentFields);
+
+async function reservarProximaConta(){
+  const contaId = checkoutQueue[0];
+  const res = await fetch(`${API_BASE}/api/cart/reserve`, {
+    method:'POST', headers:{'Content-Type':'application/json'}, credentials:'include',
+    body: JSON.stringify({ conta_id: contaId })
+  });
+  const data = await res.json();
+  if(!res.ok) throw new Error(data.erro || 'Não foi possível reservar esta conta.');
+  return contaId;
+}
+
+async function pagarComPix(contaId, email){
+  const res = await fetch(`${API_BASE}/api/checkout/pix`, {
+    method:'POST', headers:{'Content-Type':'application/json'}, credentials:'include',
+    body: JSON.stringify({ conta_id: contaId, email })
+  });
+  const data = await res.json();
+  if(!res.ok) throw new Error(data.erro || 'Falha ao gerar PIX.');
+
+  document.getElementById('pixArea').style.display = 'block';
+  document.getElementById('pixQrImg').src = 'data:image/png;base64,' + data.qr_code_base64;
+  document.getElementById('pixCopyCode').textContent = data.qr_code;
+  document.getElementById('pixCopyBtn').onclick = ()=>{
+    navigator.clipboard.writeText(data.qr_code);
+    showToast('Código PIX copiado!');
+  };
+  pollPedido(data.codigo_pedido, contaId);
+}
+
+async function pagarComCartao(contaId, email){
+  const formData = await cardForm.getCardFormData();
+  const res = await fetch(`${API_BASE}/api/checkout/card`, {
+    method:'POST', headers:{'Content-Type':'application/json'}, credentials:'include',
+    body: JSON.stringify({
+      conta_id: contaId,
+      email,
+      card_token: formData.token,
+      payment_method_id: formData.paymentMethodId,
+      installments: formData.installments
+    })
+  });
+  const data = await res.json();
+  if(!res.ok) throw new Error(data.erro || 'Pagamento recusado.');
+
+  if(data.status === 'approved'){
+    await finalizarPedidoAprovado(data.codigo_pedido, contaId);
+  } else {
+    pollPedido(data.codigo_pedido, contaId);
+  }
+}
+
+function pollPedido(codigoPedido, contaId){
+  clearInterval(pixPollTimer);
+  pixPollTimer = setInterval(async ()=>{
+    try{
+      const res = await fetch(`${API_BASE}/api/orders/${codigoPedido}/status`, { credentials:'include' });
+      const data = await res.json();
+      if(data.status === 'APROVADO'){
+        clearInterval(pixPollTimer);
+        await finalizarPedidoAprovado(codigoPedido, contaId);
+      } else if(data.status === 'CANCELADO'){
+        clearInterval(pixPollTimer);
+        showToast('Pagamento não aprovado. Tente novamente.');
+      }
+    }catch(err){ /* mantém tentando */ }
+  }, 3000);
+}
+
+async function finalizarPedidoAprovado(codigoPedido, contaId){
+  clearInterval(pixPollTimer);
+  const res = await fetch(`${API_BASE}/api/orders/${codigoPedido}/credentials`, { credentials:'include' });
+  const data = await res.json();
+
+  document.getElementById('orderCode').textContent = '#' + codigoPedido;
+  if(res.ok){
+    document.getElementById('deliveredLogin').textContent = data.login;
+    document.getElementById('deliveredPassword').textContent = data.senha;
+    document.getElementById('deliveredCredentials').style.display = 'block';
+  }
+  document.getElementById('checkoutFormStep').classList.remove('active');
+  document.getElementById('checkoutSuccessStep').classList.add('active');
+
+  checkoutQueue = checkoutQueue.filter(id => id !== contaId);
+  removeFromCart(contaId);
+}
+
+document.getElementById('confirmPurchase').addEventListener('click', async ()=>{
+  const name = document.getElementById('checkoutName').value.trim();
+  const email = document.getElementById('checkoutEmail').value.trim();
+  if(!name || !email){ showToast('Preencha nome e e-mail para continuar.'); return; }
+  if(checkoutQueue.length === 0){ showToast('Seu carrinho está vazio.'); return; }
+
+  const metodo = document.getElementById('checkoutPay').value;
+  try{
+    const contaId = await reservarProximaConta();
+    if(metodo === 'pix'){
+      await pagarComPix(contaId, email);
+    } else {
+      await pagarComCartao(contaId, email);
+    }
+  }catch(err){
+    showToast(err.message || 'Não foi possível processar o pagamento.');
+  }
+});
+document.getElementById('backToShopping').addEventListener('click', ()=>{
+  document.getElementById('checkoutOverlay').classList.remove('active');
+});
+
+/* ================= FAQ ================= */
+const FAQ = [
+  {q:'Como funciona a garantia de recuperação?', a:'Se o vendedor tentar recuperar a conta em até 7 dias após a entrega, você recebe reembolso total ou uma conta equivalente, conforme sua preferência.'},
+  {q:'Quais formas de pagamento são aceitas?', a:'PIX, cartão de crédito e boleto bancário. O valor fica retido até a confirmação de entrega dos dados de acesso.'},
+  {q:'Quanto tempo leva a entrega?', a:'Contas verificadas são entregues em poucos minutos após a confirmação do pagamento, diretamente na sua área de compras.'},
+  {q:'Posso trocar a senha e o e-mail depois da compra?', a:'Sim, recomendamos alterar login, senha e e-mail vinculado imediatamente após receber os dados de acesso.'}
+];
+document.getElementById('faqList').innerHTML = FAQ.map((f,i)=>`
+  <div class="faq-item" data-i="${i}">
+    <div class="faq-q"><span>${f.q}</span><span class="plus">+</span></div>
+    <div class="faq-a">${f.a}</div>
+  </div>
+`).join('');
+document.querySelectorAll('.faq-item').forEach(item=>{
+  item.querySelector('.faq-q').addEventListener('click', ()=>{
+    const isOpen = item.classList.contains('open');
+    document.querySelectorAll('.faq-item').forEach(i=>i.classList.remove('open'));
+    if(!isOpen) item.classList.add('open');
+  });
+});
+
+/* ================= TOAST ================= */
+function showToast(msg){
+  const box = document.getElementById('toastBox');
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = `✓ ${msg}`;
+  box.appendChild(t);
+  setTimeout(()=>{ t.remove(); }, 3200);
+}
+
+/* ================= FILTER EVENTS ================= */
+['headerSearch'].forEach(id=> document.getElementById(id).addEventListener('input', renderGrid));
+['minPrice','maxPrice'].forEach(id=> document.getElementById(id).addEventListener('input', renderGrid));
+document.querySelectorAll('#tierFilters input').forEach(i=> i.addEventListener('change', renderGrid));
+document.getElementById('onlyVerified').addEventListener('change', renderGrid);
+document.getElementById('sortSelect').addEventListener('change', renderGrid);
+document.getElementById('clearFilters').addEventListener('click', ()=>{
+  document.getElementById('minPrice').value='';
+  document.getElementById('maxPrice').value='';
+  document.getElementById('onlyVerified').checked=false;
+  document.querySelectorAll('#tierFilters input').forEach(i=>i.checked=true);
+  activeGame='Todos';
+  renderCatStrip();
+  renderGrid();
+});
+
+/* ================= MOBILE MENU (simplificado) ================= */
+document.getElementById('hamburgerBtn').addEventListener('click', ()=>{
+  document.getElementById('headerSearch').closest('.search-box').style.display='flex';
+  window.scrollTo({top:document.getElementById('catalogo').offsetTop-80, behavior:'smooth'});
+});
+
+document.getElementById('loginBtn').addEventListener('click', ()=>{
+  if(currentUser){ showToast(`Logado como ${currentUser.id ? 'usuário #'+currentUser.id : ''}`); return; }
+  document.getElementById('authOverlay').classList.add('active');
+});
+document.getElementById('closeAuth').addEventListener('click', ()=> document.getElementById('authOverlay').classList.remove('active'));
+document.getElementById('authOverlay').addEventListener('click', (e)=>{ if(e.target.id==='authOverlay') e.currentTarget.classList.remove('active'); });
+
+document.getElementById('tabLogin').addEventListener('click', ()=>{
+  document.getElementById('tabLogin').classList.add('active');
+  document.getElementById('tabRegister').classList.remove('active');
+  document.getElementById('loginFields').style.display='grid';
+  document.getElementById('registerFields').style.display='none';
+});
+document.getElementById('tabRegister').addEventListener('click', ()=>{
+  document.getElementById('tabRegister').classList.add('active');
+  document.getElementById('tabLogin').classList.remove('active');
+  document.getElementById('registerFields').style.display='grid';
+  document.getElementById('loginFields').style.display='none';
+});
+
+document.getElementById('doLogin').addEventListener('click', async ()=>{
+  const email = document.getElementById('authLoginEmail').value.trim();
+  const senha = document.getElementById('authLoginSenha').value;
+  try{
+    const res = await fetch(`${API_BASE}/api/auth/login`, {
+      method:'POST', headers:{'Content-Type':'application/json'}, credentials:'include',
+      body: JSON.stringify({email, senha})
+    });
+    const data = await res.json();
+    if(!res.ok){ showToast(data.erro || 'Não foi possível entrar.'); return; }
+    currentUser = {autenticado:true, id:data.id};
+    document.getElementById('loginBtn').textContent = 'Minha conta';
+    document.getElementById('authOverlay').classList.remove('active');
+    showToast(`Bem-vindo, ${data.nome}!`);
+  }catch(err){ showToast('Backend indisponível no momento.'); }
+});
+
+document.getElementById('doRegister').addEventListener('click', async ()=>{
+  const nome = document.getElementById('authRegNome').value.trim();
+  const email = document.getElementById('authRegEmail').value.trim();
+  const senha = document.getElementById('authRegSenha').value;
+  try{
+    const res = await fetch(`${API_BASE}/api/auth/register`, {
+      method:'POST', headers:{'Content-Type':'application/json'}, credentials:'include',
+      body: JSON.stringify({nome, email, senha})
+    });
+    const data = await res.json();
+    if(!res.ok){ showToast(data.erro || 'Não foi possível criar a conta.'); return; }
+    currentUser = {autenticado:true, id:data.id};
+    document.getElementById('loginBtn').textContent = 'Minha conta';
+    document.getElementById('authOverlay').classList.remove('active');
+    showToast(`Conta criada! Bem-vindo, ${data.nome}.`);
+  }catch(err){ showToast('Backend indisponível no momento.'); }
+});
+
+/* ================= INIT ================= */
+(async function init(){
+  await loadAccounts();
+  renderCatStrip();
+  renderGrid();
+  updateCartCount();
+  await checkAuth();
+})();
+</script>
+</body>
+</html>

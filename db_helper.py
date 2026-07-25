@@ -1,0 +1,336 @@
+"""
+db_helper.py
+============
+Camada de acesso ao MySQL. Concentra:
+  - Pool de conexões
+  - Prevenção de venda dupla via transação + SELECT ... FOR UPDATE
+  - Expiração automática de reservas com PIX/pagamento vencido
+  - Consultas do catálogo (usando o índice composto categoria_id+status)
+"""
+
+import mysql.connector
+from mysql.connector import pooling
+from datetime import datetime, timedelta
+
+from config import Config
+
+_pool = pooling.MySQLConnectionPool(
+    pool_name="vaultplay_pool",
+    pool_size=10,
+    host=Config.DB_HOST,
+    port=Config.DB_PORT,
+    user=Config.DB_USER,
+    password=Config.DB_PASSWORD,
+    database=Config.DB_NAME,
+    autocommit=False,
+)
+
+
+def get_connection():
+    return _pool.get_connection()
+
+
+# ------------------------------------------------------------
+# Expiração automática de reservas (PIX/pagamento não concluído)
+# ------------------------------------------------------------
+def release_expired_reservations():
+    """
+    Devolve para DISPONIVEL toda conta RESERVADO cujo prazo
+    (data_expiracao_reserva) já passou. Chamada antes de qualquer
+    leitura do catálogo e antes de cada tentativa de reserva.
+    """
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            UPDATE contas
+               SET status = 'DISPONIVEL',
+                   reservado_por = NULL,
+                   data_expiracao_reserva = NULL
+             WHERE status = 'RESERVADO'
+               AND data_expiracao_reserva IS NOT NULL
+               AND data_expiracao_reserva < NOW()
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------------------
+# Catálogo (usa o índice composto categoria_id + status)
+# ------------------------------------------------------------
+def listar_contas_disponiveis(categoria_nome=None, tiers=None, preco_min=None,
+                               preco_max=None, apenas_verificadas=False,
+                               busca=None, ordenacao="relevance"):
+    release_expired_reservations()
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        sql = """
+            SELECT c.id, c.titulo, c.rank_nivel, c.nivel, c.qtd_skins, c.tier,
+                   c.preco, c.verificada, c.descricao, cat.nome AS jogo, cat.icone
+              FROM contas c
+              JOIN categorias cat ON cat.id = c.categoria_id
+             WHERE c.status = 'DISPONIVEL'
+        """
+        params = []
+
+        if categoria_nome and categoria_nome != "Todos":
+            sql += " AND cat.nome = %s"
+            params.append(categoria_nome)
+
+        if tiers:
+            placeholders = ",".join(["%s"] * len(tiers))
+            sql += f" AND c.tier IN ({placeholders})"
+            params.extend(tiers)
+
+        if preco_min is not None:
+            sql += " AND c.preco >= %s"
+            params.append(preco_min)
+
+        if preco_max is not None:
+            sql += " AND c.preco <= %s"
+            params.append(preco_max)
+
+        if apenas_verificadas:
+            sql += " AND c.verificada = 1"
+
+        if busca:
+            sql += " AND (c.titulo LIKE %s OR cat.nome LIKE %s OR c.rank_nivel LIKE %s)"
+            like = f"%{busca}%"
+            params.extend([like, like, like])
+
+        if ordenacao == "price-asc":
+            sql += " ORDER BY c.preco ASC"
+        elif ordenacao == "price-desc":
+            sql += " ORDER BY c.preco DESC"
+        else:
+            sql += " ORDER BY c.criado_em DESC"
+
+        cur.execute(sql, params)
+        return cur.fetchall()
+    finally:
+        conn.close()
+
+
+def buscar_conta_publica(conta_id):
+    """Retorna os dados públicos de uma conta (sem login/senha)."""
+    conn = get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute(
+            """
+            SELECT c.id, c.titulo, c.rank_nivel, c.nivel, c.qtd_skins, c.tier,
+                   c.preco, c.verificada, c.descricao, c.status, cat.nome AS jogo
+              FROM contas c
+              JOIN categorias cat ON cat.id = c.categoria_id
+             WHERE c.id = %s
+            """,
+            (conta_id,),
+        )
+        return cur.fetchone()
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------------------
+# Reserva de conta — impede venda dupla com SELECT ... FOR UPDATE
+# ------------------------------------------------------------
+class ContaIndisponivelError(Exception):
+    pass
+
+
+def reservar_conta(conta_id: int, usuario_id: int):
+    """
+    Reserva uma conta para um usuário dentro de uma transação exclusiva.
+    Usa SELECT ... FOR UPDATE para travar a linha e impedir que duas
+    pessoas reservem/comprem a mesma conta ao mesmo tempo.
+    """
+    release_expired_reservations()
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        conn.start_transaction()
+
+        cur.execute(
+            "SELECT id, status FROM contas WHERE id = %s FOR UPDATE",
+            (conta_id,),
+        )
+        conta = cur.fetchone()
+
+        if not conta or conta["status"] != "DISPONIVEL":
+            conn.rollback()
+            raise ContaIndisponivelError("Esta conta não está mais disponível.")
+
+        expira_em = datetime.utcnow() + timedelta(minutes=Config.RESERVATION_MINUTES)
+        cur.execute(
+            """
+            UPDATE contas
+               SET status = 'RESERVADO',
+                   reservado_por = %s,
+                   data_expiracao_reserva = %s
+             WHERE id = %s
+            """,
+            (usuario_id, expira_em, conta_id),
+        )
+        conn.commit()
+        return expira_em
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def confirmar_venda(conta_id: int):
+    """
+    Marca a conta como VENDIDO definitivamente. Só deve ser chamada
+    depois que o webhook do Mercado Pago confirmar status == approved.
+    """
+    conn = get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        conn.start_transaction()
+
+        cur.execute("SELECT id, status FROM contas WHERE id = %s FOR UPDATE", (conta_id,))
+        conta = cur.fetchone()
+        if not conta:
+            conn.rollback()
+            raise ContaIndisponivelError("Conta não encontrada.")
+
+        cur.execute(
+            "UPDATE contas SET status = 'VENDIDO' WHERE id = %s",
+            (conta_id,),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def liberar_reserva(conta_id: int):
+    """Devolve a conta para DISPONIVEL (ex: pagamento cancelado/rejeitado)."""
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            UPDATE contas
+               SET status = 'DISPONIVEL', reservado_por = NULL, data_expiracao_reserva = NULL
+             WHERE id = %s AND status = 'RESERVADO'
+            """,
+            (conta_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def buscar_credenciais_criptografadas(conta_id: int):
+    conn = get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute(
+            "SELECT login_criptografado, senha_criptografada FROM contas WHERE id = %s",
+            (conta_id,),
+        )
+        return cur.fetchone()
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------------------
+# Pedidos
+# ------------------------------------------------------------
+def criar_pedido(usuario_id, conta_id, valor, forma_pagamento, codigo_pedido,
+                  mp_preference_id=None):
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO pedidos (usuario_id, conta_id, valor, forma_pagamento,
+                                  status, codigo_pedido, mp_preference_id)
+            VALUES (%s, %s, %s, %s, 'PENDENTE', %s, %s)
+            """,
+            (usuario_id, conta_id, valor, forma_pagamento, codigo_pedido, mp_preference_id),
+        )
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def atualizar_status_pedido(pedido_id, status, mp_payment_id=None):
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        if mp_payment_id:
+            cur.execute(
+                "UPDATE pedidos SET status = %s, mp_payment_id = %s WHERE id = %s",
+                (status, mp_payment_id, pedido_id),
+            )
+        else:
+            cur.execute("UPDATE pedidos SET status = %s WHERE id = %s", (status, pedido_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def buscar_pedido(pedido_id=None, mp_payment_id=None, codigo_pedido=None):
+    conn = get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        if pedido_id:
+            cur.execute("SELECT * FROM pedidos WHERE id = %s", (pedido_id,))
+        elif mp_payment_id:
+            cur.execute("SELECT * FROM pedidos WHERE mp_payment_id = %s", (mp_payment_id,))
+        elif codigo_pedido:
+            cur.execute("SELECT * FROM pedidos WHERE codigo_pedido = %s", (codigo_pedido,))
+        else:
+            return None
+        return cur.fetchone()
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------------------
+# Formulário "Vender conta"
+# ------------------------------------------------------------
+def criar_anuncio_venda(nome_jogo, rank_nivel, preco_desejado, email_contato, descricao):
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO contas_para_venda (nome_jogo, rank_nivel, preco_desejado, email_contato, descricao)
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            (nome_jogo, rank_nivel, preco_desejado, email_contato, descricao),
+        )
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------------------
+# Auditoria
+# ------------------------------------------------------------
+def registrar_log(usuario_id, acao, detalhes=""):
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO admin_logs (usuario_id, acao, detalhes) VALUES (%s, %s, %s)",
+            (usuario_id, acao, detalhes),
+        )
+        conn.commit()
+    finally:
+        conn.close()
