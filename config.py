@@ -63,6 +63,9 @@ class Config:
     MP_PUBLIC_KEY = os.environ.get("MP_PUBLIC_KEY")
     if not MP_ACCESS_TOKEN:
         raise RuntimeError("MP_ACCESS_TOKEN não definido.")
+    MP_WEBHOOK_SECRET = os.environ.get("MP_WEBHOOK_SECRET") 
+    if not MP_WEBHOOK_SECRET:                              
+        raise RuntimeError("MP_WEBHOOK_SECRET não definido.")
 
     # ---- Regras de negócio ----
     RESERVATION_MINUTES = int(os.environ.get("RESERVATION_MINUTES", 15))

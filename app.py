@@ -34,14 +34,15 @@ Rotas principais:
     GET  /api/admin/sell-requests
     POST /api/admin/sell-requests/<id>/approve
 """
-
+from webhook_helper import validar_assinatura_webhook # type: ignore
 from functools import wraps
 from datetime import datetime
 import random
+import uuid
 
-from flask import Flask, request, jsonify, session
+from flask import Flask, request, jsonify, session, render_template
 from flask_cors import CORS
-from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.security import check_password_hash
 import mercadopago
 
 from config import Config
@@ -49,6 +50,11 @@ import db_helper as db
 from crypto_helper import encrypt_data, decrypt_data
 
 app = Flask(__name__)
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+
+limiter = Limiter(get_remote_address, app=app, default_limits=[])
+
 app.secret_key = Config.SECRET_KEY
 app.config.update(
     SESSION_COOKIE_HTTPONLY=Config.SESSION_COOKIE_HTTPONLY,
@@ -59,8 +65,20 @@ app.config.update(
 # supports_credentials=True porque usamos cookie de sessão do Flask
 CORS(app, supports_credentials=True, origins=[Config.FRONTEND_ORIGIN])
 
+@app.after_request
+def adicionar_headers_seguranca(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
 sdk = mercadopago.SDK(Config.MP_ACCESS_TOKEN)
 
+@app.route("/")
+def home():
+    return render_template("index.html")
 
 # ============================================================
 # Helpers / decorators
@@ -110,9 +128,12 @@ def conta_to_json(row):
 # criando um novo overlay #authOverlay com um form simples (email/senha),
 # reutilizando as classes .form-grid, .btn, .btn-primary já existentes.
 # ============================================================
+@limiter.limit("3 per hour")
 @app.post("/api/auth/register")
 def register():
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True)
+    if data is None:
+      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     nome = (data.get("nome") or "").strip()
     email = (data.get("email") or "").strip().lower()
     senha = data.get("senha") or ""
@@ -144,7 +165,9 @@ def register():
 
 @app.post("/api/auth/login")
 def login():
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True)
+    if data is None:
+      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     email = (data.get("email") or "").strip().lower()
     senha = data.get("senha") or ""
 
@@ -163,7 +186,7 @@ def login():
     session["is_admin"] = bool(usuario["is_admin"])
     return jsonify({"id": usuario["id"], "nome": usuario["nome"], "email": usuario["email"]})
 
-
+@limiter.limit("5 per minute")
 @app.post("/api/auth/logout")
 def logout():
     session.clear()
@@ -224,7 +247,9 @@ def detalhe_conta(conta_id):
 @app.post("/api/cart/reserve")
 @login_required
 def reservar():
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True)
+    if data is None:
+      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     conta_id = data.get("conta_id")
     try:
         expira_em = db.reservar_conta(conta_id, session["usuario_id"])
@@ -242,21 +267,27 @@ def reservar():
 # do Mercado Pago (#form-checkout__cardNumber etc.) para tokenizar o cartão
 # no front-end — o número do cartão NUNCA deve chegar a este backend.
 # ============================================================
+from datetime import datetime, timedelta, timezone  # adicionar timedelta e timezone no import do topo
+
 @app.post("/api/checkout/pix")
 @login_required
 def checkout_pix():
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True)
+    if data is None:
+      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     conta_id = data.get("conta_id")
     email = data.get("email")
 
     conta = db.buscar_conta_publica(conta_id)
-    if not conta or conta["status"] != "RESERVADO":
+    if not conta or conta["status"] != "RESERVADO" or conta["reservado_por"] != session["usuario_id"]:
         return jsonify({"erro": "Reserve a conta antes de pagar."}), 409
 
     codigo_pedido = gerar_codigo_pedido()
     pedido_id = db.criar_pedido(
         session["usuario_id"], conta_id, conta["preco"], "pix", codigo_pedido
     )
+
+    expira_em = datetime.now(timezone.utc) + timedelta(minutes=Config.RESERVATION_MINUTES)
 
     payment_data = {
         "transaction_amount": float(conta["preco"]),
@@ -265,8 +296,11 @@ def checkout_pix():
         "payer": {"email": email},
         "notification_url": f"{Config.BACKEND_PUBLIC_URL}/api/webhook/mercadopago",
         "external_reference": codigo_pedido,
+        "date_of_expiration": expira_em.strftime("%Y-%m-%dT%H:%M:%S.000%z"),
     }
-    result = sdk.payment().create(payment_data)
+    request_options = mercadopago.config.RequestOptions()
+    request_options.custom_headers = {"x-idempotency-key": str(uuid.uuid4())}
+    result = sdk.payment().create(payment_data, request_options)
     payment = result["response"]
 
     db.atualizar_status_pedido(pedido_id, "PENDENTE", mp_payment_id=payment.get("id"))
@@ -288,21 +322,29 @@ def checkout_card():
     Espera um `card_token` já gerado no front-end pelo SDK v2 do Mercado
     Pago (nunca o número do cartão em si).
     """
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True)
+    if data is None:
+      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     conta_id = data.get("conta_id")
     card_token = data.get("card_token")
     installments = data.get("installments", 1)
     email = data.get("email")
     payment_method_id = data.get("payment_method_id")  # ex: "visa", "master"
+    identification_type = data.get("identification_type")
+    identification_number = data.get("identification_number")
 
     conta = db.buscar_conta_publica(conta_id)
-    if not conta or conta["status"] != "RESERVADO":
-        return jsonify({"erro": "Reserve a conta antes de pagar."}), 409
+    if not conta or conta["status"] != "RESERVADO" or conta["reservado_por"] != session["usuario_id"]:
+      return jsonify({"erro": "Reserve a conta antes de pagar."}), 409
 
     codigo_pedido = gerar_codigo_pedido()
     pedido_id = db.criar_pedido(
         session["usuario_id"], conta_id, conta["preco"], "credit_card", codigo_pedido
     )
+
+    payer = {"email": email}
+    if identification_type and identification_number:
+        payer["identification"] = {"type": identification_type, "number": identification_number}
 
     payment_data = {
         "transaction_amount": float(conta["preco"]),
@@ -310,11 +352,15 @@ def checkout_card():
         "description": f"VaultPlay - {conta['titulo']}",
         "installments": int(installments),
         "payment_method_id": payment_method_id,
-        "payer": {"email": email},
+        "payer": payer,
         "notification_url": f"{Config.BACKEND_PUBLIC_URL}/api/webhook/mercadopago",
         "external_reference": codigo_pedido,
+        "binary_mode": True,
     }
-    result = sdk.payment().create(payment_data)
+
+    request_options = mercadopago.config.RequestOptions()
+    request_options.custom_headers = {"x-idempotency-key": str(uuid.uuid4())}
+    result = sdk.payment().create(payment_data, request_options)
     payment = result["response"]
 
     db.atualizar_status_pedido(pedido_id, "PENDENTE", mp_payment_id=payment.get("id"))
@@ -335,7 +381,17 @@ def _confirmar_pagamento_aprovado(codigo_pedido, mp_payment_id):
     pedido = db.buscar_pedido(codigo_pedido=codigo_pedido)
     if not pedido or pedido["status"] == "APROVADO":
         return  # idempotência: já processado
-    db.confirmar_venda(pedido["conta_id"])
+
+    try:
+        db.confirmar_venda(pedido["conta_id"], pedido["usuario_id"])
+    except db.ContaIndisponivelError:
+        # Pagamento foi aprovado no Mercado Pago, mas a conta já não era
+        # mais dele (vendida por outro pedido, ou reserva expirou). Não
+        # entrega, não marca como aprovado — só registra pra você conferir
+        # e, se for o caso, reembolsar manualmente esse comprador.
+        db.registrar_log(pedido["usuario_id"], "CONFLITO_VENDA_DUPLA", f"pedido={codigo_pedido}")
+        return
+
     db.atualizar_status_pedido(pedido["id"], "APROVADO", mp_payment_id=mp_payment_id)
     db.registrar_log(pedido["usuario_id"], "VENDA_APROVADA", f"pedido={codigo_pedido}")
 
@@ -347,6 +403,10 @@ def webhook_mercadopago():
     NUNCA confiar apenas no payload do webhook — sempre re-consultar o
     pagamento diretamente na API do Mercado Pago antes de liberar a entrega.
     """
+    if not validar_assinatura_webhook(request, Config.MP_WEBHOOK_SECRET):
+        app.logger.warning("Webhook com assinatura inválida — ignorado.")
+        return jsonify({"erro": "assinatura inválida"}), 401
+
     payment_id = request.args.get("data.id") or (request.get_json(silent=True) or {}).get("data", {}).get("id")
     if not payment_id:
         return jsonify({"ok": True}), 200  # notificação irrelevante (ex: teste)
@@ -420,7 +480,9 @@ def credenciais_pedido(codigo_pedido):
 # ============================================================
 @app.post("/api/sell")
 def enviar_anuncio():
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True)
+    if data is None:
+      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     email = (data.get("email") or "").strip()
     if not email:
         return jsonify({"erro": "Informe um e-mail de contato."}), 400
@@ -464,7 +526,9 @@ def admin_listar_contas():
 @app.post("/api/admin/accounts")
 @admin_required
 def admin_criar_conta():
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True)
+    if data is None:
+      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     conn = db.get_connection()
     try:
         cur = conn.cursor()
@@ -510,7 +574,9 @@ def admin_criar_conta():
 @app.put("/api/admin/accounts/<int:conta_id>")
 @admin_required
 def admin_atualizar_conta(conta_id):
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True)
+    if data is None:
+      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     campos, valores = [], []
 
     mapa_simples = ["titulo", "rank_nivel", "nivel", "qtd_skins", "tier", "preco", "verificada", "descricao", "status"]
@@ -592,4 +658,4 @@ def admin_aprovar_anuncio(anuncio_id):
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(debug=os.environ.get("FLASK_DEBUG", "false").lower() == "true", port=5000)

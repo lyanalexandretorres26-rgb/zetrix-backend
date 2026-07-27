@@ -457,6 +457,7 @@
       <button class="icon-btn" id="cartBtn" aria-label="Abrir carrinho">
         🛒<span class="badge-count" id="cartCount">0</span>
       </button>
+      <button class="btn btn-ghost btn-sm" id="adminBtn" style="display:none;">Painel Admin</button>
       <button class="btn btn-primary btn-sm" id="loginBtn">Entrar</button>
       <button class="hamburger" id="hamburgerBtn" aria-label="Menu">☰</button>
     </div>
@@ -722,6 +723,62 @@
   </div>
 </div>
 
+<!-- Painel administrativo (só visível para is_admin === true na sessão) -->
+<div class="overlay" id="adminOverlay">
+  <div class="modal" style="max-width:900px;">
+    <button class="modal-close" id="closeAdmin">✕</button>
+    <div style="padding:30px;">
+      <h3 style="font-size:20px; margin-bottom:4px;">Painel administrativo</h3>
+      <p style="color:var(--text-muted); font-size:13px; margin-bottom:20px;">Cadastre e edite as contas do catálogo. Visível só para administradores.</p>
+
+      <div id="adminList" style="margin-bottom:26px;"></div>
+
+      <h4 id="adminFormTitle" style="font-size:15px; margin-bottom:12px;">Adicionar nova conta</h4>
+      <form id="adminForm" class="form-grid">
+        <div class="two-col">
+          <div><label>Jogo</label><input type="text" id="adminGame" placeholder="Ex: Valorant" required></div>
+          <div>
+            <label>Tier</label>
+            <select id="adminTier">
+              <option value="comum">Comum</option>
+              <option value="raro">Raro</option>
+              <option value="epico">Épico</option>
+              <option value="lendario">Lendário</option>
+            </select>
+          </div>
+        </div>
+        <div><label>Título do anúncio</label><input type="text" id="adminTitle" placeholder="Ex: Imortal 2 · Full skins" required></div>
+        <div class="two-col">
+          <div><label>Rank / nível (texto)</label><input type="text" id="adminRank" placeholder="Ex: Imortal 2"></div>
+          <div><label>Nível (número)</label><input type="number" id="adminLevel" value="0"></div>
+        </div>
+        <div class="two-col">
+          <div><label>Qtd. de skins</label><input type="number" id="adminSkins" value="0"></div>
+          <div><label>Preço (R$)</label><input type="number" step="0.01" id="adminPrice" required></div>
+        </div>
+        <div id="adminStatusWrap" style="display:none;">
+          <label>Status</label>
+          <select id="adminStatus">
+            <option value="DISPONIVEL">Disponível</option>
+            <option value="RESERVADO">Reservado</option>
+            <option value="VENDIDO">Vendido</option>
+          </select>
+        </div>
+        <div><label><input type="checkbox" id="adminVerified" style="width:auto; display:inline-block; margin-right:6px;">Conta verificada</label></div>
+        <div><label>Descrição</label><textarea id="adminDesc" placeholder="Detalhes da conta..."></textarea></div>
+        <div class="two-col">
+          <div><label>Login real da conta</label><input type="text" id="adminLogin" placeholder="Deixe em branco para não alterar" autocomplete="off"></div>
+          <div><label>Senha real da conta</label><input type="text" id="adminSenha" placeholder="Deixe em branco para não alterar" autocomplete="off"></div>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button type="submit" class="btn btn-primary" id="adminSubmitBtn">Adicionar conta</button>
+          <button type="button" class="btn btn-ghost" id="adminCancelEdit" style="display:none;">Cancelar edição</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <div id="toastBox"></div>
 
 <script>
@@ -732,7 +789,7 @@ const GAME_ICONS = {
 };
 
 // NOVO: URL base do backend Flask (conforme regra do projeto)
-const API_BASE = 'https://zetrix-backend.onrender.com';
+const API_BASE = '';
 
 // ACCOUNTS agora começa vazio e é preenchido por loadAccounts() a partir da API.
 // Todo o restante da lógica de filtro/ordenação/render abaixo permanece inalterado.
@@ -773,6 +830,7 @@ async function checkAuth(){
     const data = await res.json();
     currentUser = data.autenticado ? data : null;
     document.getElementById('loginBtn').textContent = currentUser ? 'Minha conta' : 'Entrar';
+    document.getElementById('adminBtn').style.display = (currentUser && currentUser.is_admin) ? 'inline-flex' : 'none';
   }catch(err){ /* backend offline: mantém comportamento visual padrão */ }
 }
 
@@ -817,6 +875,16 @@ function tierLabel(t){
   return {comum:'Comum', raro:'Raro', epico:'Épico', lendario:'Lendário'}[t];
 }
 
+function escapeHtml(valor){
+  if(valor === null || valor === undefined) return '';
+  return String(valor)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function renderGrid(){
   const list = getFilteredSorted();
   document.getElementById('resultCount').textContent = `${list.length} conta${list.length!==1?'s':''} encontrada${list.length!==1?'s':''}`;
@@ -830,23 +898,18 @@ function renderGrid(){
   }
 
   grid.innerHTML = list.map(a=>`
-    <div class="card" data-tier="${a.tier}" data-id="${a.id}">
+    <div class="card" data-tier="${escapeHtml(a.tier)}" data-id="${a.id}">
       <div class="card-top">
-        <span class="tier-tag ${a.tier}">${tierLabel(a.tier)}</span>
+        <span class="tier-tag ${escapeHtml(a.tier)}">${tierLabel(a.tier)}</span>
         ${a.verified ? '<span class="verified-tag">✓ Verificada</span>' : '<span class="verified-tag" style="color:var(--text-dim)">Em análise</span>'}
       </div>
       <div class="card-thumb">${GAME_ICONS[a.game]||'🎮'}</div>
-      <div class="game-name">${a.game}</div>
-      <h3>${a.title}</h3>
+      <div class="game-name">${escapeHtml(a.game)}</div>
+      <h3>${escapeHtml(a.title)}</h3>
       <div class="card-specs">
-        <span class="spec-pill">${a.rank}</span>
-        <span class="spec-pill">${a.skins} skins</span>
+        <span class="spec-pill">${escapeHtml(a.rank)}</span>
+        <span class="spec-pill">${escapeHtml(a.skins)} skins</span>
       </div>
-      <div class="card-footer">
-        <div class="price-tag">R$ ${a.price}<small>à vista</small></div>
-        <button class="btn btn-primary btn-sm add-to-cart" data-id="${a.id}">Comprar</button>
-      </div>
-    </div>
   `).join('');
 
   grid.querySelectorAll('.card').forEach(card=>{
@@ -870,16 +933,16 @@ function openProductModal(id){
   document.getElementById('modalBody').innerHTML = `
     <div class="modal-thumb">${GAME_ICONS[a.game]||'🎮'}</div>
     <div class="modal-info">
-      <div class="game-name">${a.game} ${a.verified?'· ✓ Verificada':''}</div>
-      <h3>${a.title}</h3>
+      <div class="game-name">${escapeHtml(a.game)} ${a.verified?'· ✓ Verificada':''}</div>
+      <h3>${escapeHtml(a.title)}</h3>
       <div class="modal-price">R$ ${a.price}<small>Pagamento único, entrega imediata</small></div>
       <div class="modal-specs">
-        <div class="modal-spec"><span>Rank</span><b>${a.rank}</b></div>
-        <div class="modal-spec"><span>Nível</span><b>${a.level || '—'}</b></div>
-        <div class="modal-spec"><span>Skins</span><b>${a.skins}</b></div>
+        <div class="modal-spec"><span>Rank</span><b>${escapeHtml(a.rank)}</b></div>
+        <div class="modal-spec"><span>Nível</span><b>${escapeHtml(a.level) || '—'}</b></div>
+        <div class="modal-spec"><span>Skins</span><b>${escapeHtml(a.skins)}</b></div>
         <div class="modal-spec"><span>Raridade</span><b>${tierLabel(a.tier)}</b></div>
       </div>
-      <p class="modal-desc">${a.desc}</p>
+      <p class="modal-desc">${escapeHtml(a.desc)}</p>
       <div class="modal-actions">
         <button class="btn btn-ghost full-btn" id="modalAddCart">Adicionar ao carrinho</button>
         <button class="btn btn-primary full-btn" id="modalBuyNow">Comprar agora</button>
@@ -940,8 +1003,8 @@ function renderDrawer(){
       <div class="cart-item">
         <div class="cart-thumb">${GAME_ICONS[a.game]||'🎮'}</div>
         <div class="cart-item-info">
-          <div class="game-name">${a.game}</div>
-          <h4>${a.title}</h4>
+          <div class="game-name">${escapeHtml(a.game)}</div>
+          <h4>${escapeHtml(a.title)}</h4>
           <button class="remove-item" data-id="${a.id}">Remover</button>
         </div>
         <div class="cart-item-price">R$ ${a.price}</div>
@@ -970,7 +1033,7 @@ document.getElementById('drawerOverlay').addEventListener('click', closeDrawerFn
 /* ================= CHECKOUT (integrado ao backend + Mercado Pago) ================= */
 // NOVO: chave pública do Mercado Pago, usada só no navegador para tokenizar cartão.
 // Troque pelo valor real de MP_PUBLIC_KEY (a mesma que está no .env do backend).
-const MP_PUBLIC_KEY = 'TEST-4428ad61-adf6-4bc3-861b-883837143132';
+const MP_PUBLIC_KEY = 'APP_USR-9d7eb5d5-1cc4-49f5-a514-86672a9a2eb1';
 let mp = null;
 let cardForm = null;
 let checkoutQueue = [];   // fila de conta_id ainda não pagos nesta sessão de checkout
@@ -1068,7 +1131,9 @@ async function pagarComCartao(contaId, email){
       email,
       card_token: formData.token,
       payment_method_id: formData.paymentMethodId,
-      installments: formData.installments
+      installments: formData.installments,
+      identification_type: formData.identificationType,
+      identification_number: formData.identificationNumber
     })
   });
   const data = await res.json();
@@ -1090,9 +1155,9 @@ function pollPedido(codigoPedido, contaId){
       if(data.status === 'APROVADO'){
         clearInterval(pixPollTimer);
         await finalizarPedidoAprovado(codigoPedido, contaId);
-      } else if(data.status === 'CANCELADO'){
+      } else if(data.status === 'CANCELADO' || data.status === 'EXPIRADO'){
         clearInterval(pixPollTimer);
-        showToast('Pagamento não aprovado. Tente novamente.');
+        showToast(data.status === 'EXPIRADO' ? 'O tempo para pagamento expirou.' : 'Pagamento não aprovado. Tente novamente.');
       }
     }catch(err){ /* mantém tentando */ }
   }, 3000);
@@ -1122,6 +1187,11 @@ document.getElementById('confirmPurchase').addEventListener('click', async ()=>{
   if(!name || !email){ showToast('Preencha nome e e-mail para continuar.'); return; }
   if(checkoutQueue.length === 0){ showToast('Seu carrinho está vazio.'); return; }
 
+  const btn = document.getElementById('confirmPurchase');
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Processando...';
+
   const metodo = document.getElementById('checkoutPay').value;
   try{
     const contaId = await reservarProximaConta();
@@ -1132,10 +1202,16 @@ document.getElementById('confirmPurchase').addEventListener('click', async ()=>{
     }
   }catch(err){
     showToast(err.message || 'Não foi possível processar o pagamento.');
+  }finally{
+    btn.disabled = false;
+    btn.textContent = textoOriginal;
   }
 });
 document.getElementById('backToShopping').addEventListener('click', ()=>{
   document.getElementById('checkoutOverlay').classList.remove('active');
+  if(checkoutQueue.length > 0){
+    setTimeout(openCheckout, 250);
+  }
 });
 
 /* ================= FAQ ================= */
@@ -1225,6 +1301,7 @@ document.getElementById('doLogin').addEventListener('click', async ()=>{
     document.getElementById('loginBtn').textContent = 'Minha conta';
     document.getElementById('authOverlay').classList.remove('active');
     showToast(`Bem-vindo, ${data.nome}!`);
+    await checkAuth(); // busca o is_admin real da sessão e mostra o botão de admin se for o caso
   }catch(err){ showToast('Backend indisponível no momento.'); }
 });
 
@@ -1243,6 +1320,167 @@ document.getElementById('doRegister').addEventListener('click', async ()=>{
     document.getElementById('loginBtn').textContent = 'Minha conta';
     document.getElementById('authOverlay').classList.remove('active');
     showToast(`Conta criada! Bem-vindo, ${data.nome}.`);
+    await checkAuth();
+  }catch(err){ showToast('Backend indisponível no momento.'); }
+});
+
+/* ================= PAINEL ADMIN ================= */
+let adminContasCache = [];
+let adminEditId = null;
+
+document.getElementById('adminBtn').addEventListener('click', ()=>{
+  document.getElementById('adminOverlay').classList.add('active');
+  carregarContasAdmin();
+});
+document.getElementById('closeAdmin').addEventListener('click', ()=>{
+  document.getElementById('adminOverlay').classList.remove('active');
+});
+document.getElementById('adminOverlay').addEventListener('click', (e)=>{
+  if(e.target.id === 'adminOverlay') e.currentTarget.classList.remove('active');
+});
+
+async function carregarContasAdmin(){
+  try{
+    const res = await fetch(`${API_BASE}/api/admin/accounts`, { credentials:'include' });
+    if(!res.ok){ showToast('Não foi possível carregar as contas (sessão não é admin?).'); return; }
+    adminContasCache = await res.json();
+    renderAdminList(adminContasCache);
+  }catch(err){ showToast('Backend indisponível no momento.'); }
+}
+
+function renderAdminList(contas){
+  const wrap = document.getElementById('adminList');
+  if(!contas.length){
+    wrap.innerHTML = '<p style="color:var(--text-dim); font-size:13px;">Nenhuma conta cadastrada ainda.</p>';
+    return;
+  }
+  wrap.innerHTML = `
+    <table style="width:100%; border-collapse:collapse; font-size:13px;">
+      <thead>
+        <tr style="text-align:left; color:var(--text-dim); text-transform:uppercase; font-size:11px;">
+          <th style="padding:8px;">Jogo</th>
+          <th style="padding:8px;">Título</th>
+          <th style="padding:8px;">Preço</th>
+          <th style="padding:8px;">Status</th>
+          <th style="padding:8px;"></th>
+        </tr>
+      </thead>
+      <tbody>
+        ${contas.map(c => `
+          <tr style="border-top:1px solid var(--border-soft);">
+            <td style="padding:8px;">${escapeHtml(c.jogo)}</td>
+            <td style="padding:8px;">${escapeHtml(c.titulo)}</td>
+            <td style="padding:8px;">R$ ${Number(c.preco).toFixed(2)}</td>
+            <td style="padding:8px;">${escapeHtml(c.status)}</td>
+            <td style="padding:8px; text-align:right;">
+              <button type="button" class="btn btn-ghost btn-sm admin-edit-btn" data-id="${c.id}">Editar</button>
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+  wrap.querySelectorAll('.admin-edit-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=> editarContaAdmin(parseInt(btn.dataset.id)));
+  });
+}
+
+function editarContaAdmin(id){
+  const conta = adminContasCache.find(c => c.id === id);
+  if(!conta) return;
+
+  adminEditId = id;
+  document.getElementById('adminFormTitle').textContent = `Editando conta #${id}`;
+
+  document.getElementById('adminGame').value = conta.jogo;
+  document.getElementById('adminGame').disabled = true; // o jogo não é alterável na edição (ver nota no PUT do backend)
+  document.getElementById('adminTitle').value = conta.titulo;
+  document.getElementById('adminRank').value = conta.rank_nivel || '';
+  document.getElementById('adminLevel').value = conta.nivel || 0;
+  document.getElementById('adminSkins').value = conta.qtd_skins || 0;
+  document.getElementById('adminTier').value = conta.tier;
+  document.getElementById('adminPrice').value = conta.preco;
+  document.getElementById('adminVerified').checked = !!conta.verificada;
+  document.getElementById('adminDesc').value = conta.descricao || '';
+  document.getElementById('adminLogin').value = '';
+  document.getElementById('adminSenha').value = '';
+
+  document.getElementById('adminStatusWrap').style.display = 'block';
+  document.getElementById('adminStatus').value = conta.status;
+
+  document.getElementById('adminSubmitBtn').textContent = 'Salvar alterações';
+  document.getElementById('adminCancelEdit').style.display = 'inline-flex';
+  document.getElementById('adminForm').scrollIntoView({behavior:'smooth', block:'center'});
+}
+
+function limparFormAdmin(){
+  adminEditId = null;
+  document.getElementById('adminForm').reset();
+  document.getElementById('adminGame').disabled = false;
+  document.getElementById('adminFormTitle').textContent = 'Adicionar nova conta';
+  document.getElementById('adminSubmitBtn').textContent = 'Adicionar conta';
+  document.getElementById('adminCancelEdit').style.display = 'none';
+  document.getElementById('adminStatusWrap').style.display = 'none';
+}
+document.getElementById('adminCancelEdit').addEventListener('click', limparFormAdmin);
+
+document.getElementById('adminForm').addEventListener('submit', async (e)=>{
+  e.preventDefault();
+
+  const title = document.getElementById('adminTitle').value.trim();
+  const rank = document.getElementById('adminRank').value.trim() || '—';
+  const level = parseInt(document.getElementById('adminLevel').value) || 0;
+  const skins = parseInt(document.getElementById('adminSkins').value) || 0;
+  const tier = document.getElementById('adminTier').value;
+  const price = parseFloat(document.getElementById('adminPrice').value);
+  const verified = document.getElementById('adminVerified').checked;
+  const desc = document.getElementById('adminDesc').value.trim();
+  const login = document.getElementById('adminLogin').value.trim();
+  const senha = document.getElementById('adminSenha').value.trim();
+
+  if(!title || isNaN(price)){ showToast('Preencha ao menos o título e o preço.'); return; }
+
+  try{
+    let res;
+    if(adminEditId){
+      // PUT: o backend espera os nomes de coluna do banco (titulo, rank_nivel, ...),
+      // diferente do POST (que usa os nomes simplificados game/title/rank...).
+      const body = {
+        titulo: title,
+        rank_nivel: rank,
+        nivel: level,
+        qtd_skins: skins,
+        tier,
+        preco: price,
+        verificada: verified ? 1 : 0,
+        descricao: desc,
+        status: document.getElementById('adminStatus').value
+      };
+      if(login) body.login = login;
+      if(senha) body.senha = senha;
+
+      res = await fetch(`${API_BASE}/api/admin/accounts/${adminEditId}`, {
+        method:'PUT', headers:{'Content-Type':'application/json'}, credentials:'include',
+        body: JSON.stringify(body)
+      });
+    } else {
+      const game = document.getElementById('adminGame').value.trim();
+      if(!game){ showToast('Informe o jogo.'); return; }
+      if(!login || !senha){ showToast('Informe o login e a senha reais da conta.'); return; }
+
+      res = await fetch(`${API_BASE}/api/admin/accounts`, {
+        method:'POST', headers:{'Content-Type':'application/json'}, credentials:'include',
+        body: JSON.stringify({ game, title, rank, level, skins, tier, price, verified, desc, login, senha })
+      });
+    }
+
+    const data = await res.json();
+    if(!res.ok){ showToast(data.erro || 'Não foi possível salvar a conta.'); return; }
+
+    showToast(adminEditId ? 'Conta atualizada!' : 'Conta cadastrada!');
+    limparFormAdmin();
+    carregarContasAdmin();
+    loadAccounts().then(()=>{ renderCatStrip(); renderGrid(); }); // atualiza o catálogo público também
   }catch(err){ showToast('Backend indisponível no momento.'); }
 });
 

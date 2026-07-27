@@ -124,7 +124,7 @@ def buscar_conta_publica(conta_id):
         cur.execute(
             """
             SELECT c.id, c.titulo, c.rank_nivel, c.nivel, c.qtd_skins, c.tier,
-                   c.preco, c.verificada, c.descricao, c.status, cat.nome AS jogo
+                   c.preco, c.verificada, c.descricao, c.status, c.reservado_por, cat.nome AS jogo
               FROM contas c
               JOIN categorias cat ON cat.id = c.categoria_id
              WHERE c.id = %s
@@ -185,22 +185,38 @@ def reservar_conta(conta_id: int, usuario_id: int):
     finally:
         conn.close()
 
-
-def confirmar_venda(conta_id: int):
+def confirmar_venda(conta_id: int, usuario_id: int):
     """
     Marca a conta como VENDIDO definitivamente. Só deve ser chamada
     depois que o webhook do Mercado Pago confirmar status == approved.
+
+    usuario_id: quem é o dono do pedido que está sendo confirmado. Serve
+    de segunda trava contra venda dupla: se a conta já foi vendida por
+    outro pedido, ou se a reserva expirou e passou pra outro comprador
+    enquanto esse pagamento estava em andamento, recusa em vez de sobrescrever.
     """
     conn = get_connection()
     try:
         cur = conn.cursor(dictionary=True)
         conn.start_transaction()
 
-        cur.execute("SELECT id, status FROM contas WHERE id = %s FOR UPDATE", (conta_id,))
+        cur.execute(
+            "SELECT id, status, reservado_por FROM contas WHERE id = %s FOR UPDATE",
+            (conta_id,),
+        )
         conta = cur.fetchone()
+
         if not conta:
             conn.rollback()
             raise ContaIndisponivelError("Conta não encontrada.")
+
+        if conta["status"] == "VENDIDO":
+            conn.rollback()
+            raise ContaIndisponivelError("Esta conta já havia sido vendida por outro pedido.")
+
+        if conta["status"] == "RESERVADO" and conta["reservado_por"] != usuario_id:
+            conn.rollback()
+            raise ContaIndisponivelError("A reserva expirou e a conta foi para outro comprador.")
 
         cur.execute(
             "UPDATE contas SET status = 'VENDIDO' WHERE id = %s",
