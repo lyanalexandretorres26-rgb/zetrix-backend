@@ -561,9 +561,18 @@ def admin_listar_contas():
         cur = conn.cursor(dictionary=True)
         cur.execute(
             """
-            SELECT c.*, cat.nome AS jogo FROM contas c
-            JOIN categorias cat ON cat.id = c.categoria_id
-            ORDER BY c.criado_em DESC
+            SELECT c.*, cat.nome AS jogo,
+                   comprador.nome  AS comprador_nome,
+                   comprador.email AS comprador_email,
+                   ped.codigo_pedido AS pedido_codigo,
+                   ped.atualizado_em AS vendido_em
+              FROM contas c
+              JOIN categorias cat ON cat.id = c.categoria_id
+              LEFT JOIN pedidos ped
+                     ON ped.conta_id = c.id AND ped.status = 'APROVADO'
+              LEFT JOIN usuarios comprador
+                     ON comprador.id = ped.usuario_id
+             ORDER BY c.criado_em DESC
             """
         )
         rows = cur.fetchall()
@@ -573,6 +582,8 @@ def admin_listar_contas():
     for r in rows:
         r.pop("login_criptografado", None)
         r.pop("senha_criptografada", None)
+        if r.get("vendido_em"):
+            r["vendido_em"] = r["vendido_em"].isoformat()
     return jsonify(rows)
 
 
