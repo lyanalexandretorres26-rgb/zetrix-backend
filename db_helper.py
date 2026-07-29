@@ -71,7 +71,7 @@ def listar_contas_disponiveis(categoria_nome=None, tiers=None, preco_min=None,
         cur = conn.cursor(dictionary=True)
         sql = """
             SELECT c.id, c.titulo, c.rank_nivel, c.nivel, c.qtd_skins, c.tier,
-                   c.preco, c.verificada, c.descricao, cat.nome AS jogo, cat.icone
+                   c.preco, c.verificada, c.descricao, c.imagem, cat.nome AS jogo, cat.icone
               FROM contas c
               JOIN categorias cat ON cat.id = c.categoria_id
              WHERE c.status = 'DISPONIVEL'
@@ -124,7 +124,7 @@ def buscar_conta_publica(conta_id):
         cur.execute(
             """
             SELECT c.id, c.titulo, c.rank_nivel, c.nivel, c.qtd_skins, c.tier,
-                   c.preco, c.verificada, c.descricao, c.status, c.reservado_por, cat.nome AS jogo
+                   c.preco, c.verificada, c.descricao, c.imagem, c.status, c.reservado_por, cat.nome AS jogo
               FROM contas c
               JOIN categorias cat ON cat.id = c.categoria_id
              WHERE c.id = %s
@@ -257,6 +257,37 @@ def buscar_credenciais_criptografadas(conta_id: int):
             (conta_id,),
         )
         return cur.fetchone()
+    finally:
+        conn.close()
+
+
+class ContaVinculadaAPedidoError(Exception):
+    pass
+
+
+def excluir_conta(conta_id: int) -> bool:
+    """
+    Remove definitivamente uma conta do catálogo.
+    Retorna True se apagou, False se a conta não existia.
+
+    Se a conta já tiver pedidos vinculados (fk_pedidos_conta), o MySQL recusa
+    o DELETE por causa da foreign key — nesse caso levantamos um erro amigável
+    em vez de deixar o IntegrityError estourar cru pro front-end.
+    """
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        try:
+            cur.execute("DELETE FROM contas WHERE id = %s", (conta_id,))
+            conn.commit()
+            return cur.rowcount > 0
+        except mysql.connector.errors.IntegrityError:
+            conn.rollback()
+            raise ContaVinculadaAPedidoError(
+                "Essa conta já tem pedidos vinculados no histórico e não pode ser "
+                "excluída. Se quiser tirá-la do catálogo, marque o status como "
+                "VENDIDO/RESERVADO em vez de excluir."
+            )
     finally:
         conn.close()
 

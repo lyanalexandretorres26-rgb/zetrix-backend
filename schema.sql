@@ -116,6 +116,9 @@ CREATE TABLE IF NOT EXISTS admin_logs (
 -- Seed inicial de categorias (mesmos jogos do front-end)
 -- ------------------------------------------------------------
 INSERT IGNORE INTO categorias (nome, icone) VALUES
- ('Valorant','🎯'), ('League of Legends','⚔️'), ('CS2','🔫'),
+  ('Valorant','🎯'), ('League of Legends','⚔️'), ('CS2','🔫'),
  ('Fortnite','🪂'), ('Free Fire','🔥'), ('Genshin Impact','⚡'),
- ('Roblox','🧱'), ('Minecraft','⛏️');
+ ('Roblox','🧱'), ('Minecraft','⛏️'),
+ ('Rockstar','🤠'), ('Xbox Game Pass','🎮'), ('Clash Royale','👑'),
+ ('Rainbow Six','🛡️'), ('Rocket League','🚀'), ('Brawl Stars','⭐'),
+ ('EA FC','⚽'), ('Standoff 2','💣');

@@ -179,7 +179,17 @@
   .section-head p{color:var(--text-muted); font-size:14px; margin-top:6px;}
 
   /* ---------- CATEGORY STRIP ---------- */
-  .cat-strip{display:flex; gap:12px; overflow-x:auto; padding-bottom:6px;}
+  .cat-strip{
+    display:flex; gap:12px; overflow-x:auto; padding-bottom:6px;
+    scrollbar-width:thin; scrollbar-color:var(--accent) var(--panel);
+  }
+  .cat-strip::-webkit-scrollbar{height:8px;}
+  .cat-strip::-webkit-scrollbar-track{background:var(--panel); border-radius:999px;}
+  .cat-strip::-webkit-scrollbar-thumb{
+    background:linear-gradient(90deg,var(--accent),var(--teal));
+    border-radius:999px; border:2px solid var(--panel);
+  }
+  .cat-strip::-webkit-scrollbar-thumb:hover{background:var(--teal);}
   .cat-chip{
     flex:0 0 auto; display:flex; align-items:center; gap:8px;
     padding:9px 16px; border-radius:999px; border:1px solid var(--border);
@@ -241,7 +251,9 @@
     background:linear-gradient(160deg,#20232d,#161821);
     display:flex; align-items:center; justify-content:center; font-size:40px;
     border:1px solid var(--border-soft);
+    overflow:hidden;
   }
+  .card-thumb img{width:100%; height:100%; object-fit:cover;}
   .card h3{font-size:16px; font-weight:700; text-transform:none; letter-spacing:0; margin-bottom:6px;}
   .card .game-name{font-size:11.5px; color:var(--text-dim); text-transform:uppercase; letter-spacing:.06em; font-weight:700; margin-bottom:6px;}
   .card-specs{display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 14px;}
@@ -328,7 +340,9 @@
   .modal-thumb{
     aspect-ratio:1/1; border-radius:14px; background:linear-gradient(160deg,#232637,#171922);
     display:flex; align-items:center; justify-content:center; font-size:90px; border:1px solid var(--border-soft);
+    overflow:hidden;
   }
+  .modal-thumb img{width:100%; height:100%; object-fit:cover;}
   .modal-info .game-name{font-size:12px; color:var(--teal); text-transform:uppercase; letter-spacing:.08em; font-weight:800; margin-bottom:8px;}
   .modal-info h3{font-size:24px; font-weight:700; text-transform:none; margin-bottom:12px;}
   .modal-price{font-family:'Rajdhani'; font-size:32px; font-weight:700; color:var(--text); margin-bottom:6px;}
@@ -362,7 +376,14 @@
   .drawer-head h3{font-size:18px; font-weight:700;}
   .drawer-body{flex:1; overflow-y:auto; padding:18px 24px;}
   .cart-item{display:flex; gap:12px; padding:14px 0; border-bottom:1px solid var(--border-soft);}
-  .cart-thumb{width:56px; height:56px; border-radius:8px; background:var(--panel-alt); display:flex; align-items:center; justify-content:center; font-size:24px; flex:0 0 auto; border:1px solid var(--border-soft);}
+  .cart-thumb{width:56px; height:56px; border-radius:8px; background:var(--panel-alt); display:flex; align-items:center; justify-content:center; font-size:24px; flex:0 0 auto; border:1px solid var(--border-soft); overflow:hidden;}
+  .cart-thumb img{width:100%; height:100%; object-fit:cover;}
+  .image-preview{
+    width:100%; aspect-ratio:16/10; border-radius:10px; border:1px solid var(--border-soft);
+    background:var(--panel-alt); display:flex; align-items:center; justify-content:center;
+    overflow:hidden; margin-top:8px; color:var(--text-dim); font-size:12px;
+  }
+  .image-preview img{width:100%; height:100%; object-fit:cover;}
   .cart-item-info{flex:1;}
   .cart-item-info h4{font-size:14px; font-weight:700; text-transform:none; margin-bottom:3px;}
   .cart-item-info .game-name{font-size:11px; color:var(--text-dim); text-transform:uppercase; font-weight:700;}
@@ -385,6 +406,31 @@
   .order-code{
     font-family:'JetBrains Mono'; background:var(--panel-alt); border:1px solid var(--border);
     display:inline-block; padding:8px 16px; border-radius:8px; margin:10px 0 20px; font-size:14px; letter-spacing:.05em;
+  }
+
+  /* ---------- FLOATING DISCORD BUTTON ---------- */
+  .discord-float{
+    position:fixed; bottom:24px; right:24px; z-index:900;
+    width:58px; height:58px; border-radius:50%;
+    background:#5865F2;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 8px 24px rgba(88,101,242,.45), 0 2px 8px rgba(0,0,0,.3);
+    transition:.2s ease;
+  }
+  .discord-float:hover{transform:translateY(-3px) scale(1.05); box-shadow:0 12px 30px rgba(88,101,242,.6), 0 2px 8px rgba(0,0,0,.3);}
+  .discord-float svg{width:30px; height:30px;}
+  .discord-float::before{
+    content:''; position:absolute; inset:0; border-radius:50%;
+    background:#5865F2; z-index:-1;
+    animation:discordPulse 2.4s ease-out infinite;
+  }
+  @keyframes discordPulse{
+    0%{transform:scale(1); opacity:.55;}
+    100%{transform:scale(1.7); opacity:0;}
+  }
+  @media (max-width:620px){
+    .discord-float{bottom:18px; right:18px; width:52px; height:52px;}
+    .discord-float svg{width:26px; height:26px;}
   }
 
   /* ---------- TOAST ---------- */
@@ -443,7 +489,7 @@
 
 <header>
   <div class="wrap header-inner">
-    <div class="logo"><span class="logo-mark">◆</span> VaultPlay</div>
+    <div class="logo"><span class="logo-mark">◆</span> Zetrix</div>
     <nav class="main-nav">
       <a href="#catalogo">Contas</a>
       <a href="#como-funciona">Como funciona</a>
@@ -570,7 +616,7 @@
   <div class="wrap">
     <div class="footer-grid">
       <div>
-        <div class="logo" style="margin-bottom:14px;"><span class="logo-mark">◆</span> VaultPlay</div>
+        <div class="logo" style="margin-bottom:14px;"><span class="logo-mark">◆</span> Zetrix</div>
         <p style="font-size:13.5px; color:var(--text-muted); line-height:1.6; max-width:280px;">Marketplace independente de contas de jogos. Este é um projeto de demonstração — nenhuma venda real é processada.</p>
       </div>
       <div>
@@ -586,6 +632,7 @@
           <li><a href="#faq">Central de ajuda</a></li>
           <li><a href="#">Política de garantia</a></li>
           <li><a href="#">Fale conosco</a></li>
+          <li><a href="https://discord.gg/3sbPFrXZM" target="_blank" rel="noopener noreferrer">Discord</a></li>
         </ul>
       </div>
       <div>
@@ -765,6 +812,12 @@
           </select>
         </div>
         <div><label><input type="checkbox" id="adminVerified" style="width:auto; display:inline-block; margin-right:6px;">Conta verificada</label></div>
+        <div>
+          <label>Imagem da conta</label>
+          <input type="file" id="adminImageFile" accept="image/png,image/jpeg,image/webp,image/gif">
+          <input type="hidden" id="adminImage">
+          <div class="image-preview" id="adminImagePreview">Sem imagem</div>
+        </div>
         <div><label>Descrição</label><textarea id="adminDesc" placeholder="Detalhes da conta..."></textarea></div>
         <div class="two-col">
           <div><label>Login real da conta</label><input type="text" id="adminLogin" placeholder="Deixe em branco para não alterar" autocomplete="off"></div>
@@ -779,13 +832,21 @@
   </div>
 </div>
 
+<a class="discord-float" href="https://discord.gg/3sbPFrXZM" target="_blank" rel="noopener noreferrer" aria-label="Entrar no nosso Discord">
+  <svg viewBox="0 0 245 240" xmlns="http://www.w3.org/2000/svg" fill="none">
+    <path fill="#fff" d="M104.4 103.9c-5.7 0-10.2 5-10.2 11.1s4.6 11.1 10.2 11.1c5.7 0 10.2-5 10.2-11.1.1-6.1-4.5-11.1-10.2-11.1zm36.5 0c-5.7 0-10.2 5-10.2 11.1s4.6 11.1 10.2 11.1c5.7 0 10.2-5 10.2-11.1s-4.5-11.1-10.2-11.1z"/>
+    <path fill="#fff" d="M189.5 20H55.5C44.2 20 35 29.2 35 40.6v135.2c0 11.4 9.2 20.6 20.5 20.6h113.4l-5.3-18.5 12.8 11.9 12.1 11.2 21.5 19V40.6c0-11.4-9.2-20.6-20.5-20.6zM161.8 148.2s-3.6-4.3-6.6-8.1c13.1-3.7 18.1-11.9 18.1-11.9-4.1 2.7-8 4.6-11.5 5.9-5 2.1-9.8 3.5-14.5 4.3-9.6 1.8-18.4 1.3-25.9-.1-5.7-1.1-10.6-2.6-14.7-4.3-2.3-.9-4.8-2-7.3-3.4-.3-.2-.6-.3-.9-.5-.2-.1-.3-.2-.4-.3-1.8-1-2.8-1.7-2.8-1.7s4.8 8 17.5 11.8c-3 3.8-6.7 8.3-6.7 8.3-22.1-.7-30.5-15.2-30.5-15.2 0-32.2 14.4-58.3 14.4-58.3 14.4-10.8 28.1-10.5 28.1-10.5l1 1.2c-18 5.2-26.3 13.1-26.3 13.1s2.2-1.2 5.9-2.9c10.7-4.7 19.2-6 22.7-6.3.6-.1 1.1-.2 1.7-.2 6.1-.8 13-1 20.2-.2 9.5 1.1 19.7 3.9 30.1 9.6 0 0-7.9-7.5-24.9-12.7l1.4-1.6s13.7-.3 28.1 10.5c0 0 14.4 26.1 14.4 58.3 0-.1-8.4 14.4-30.5 15.1z"/>
+  </svg>
+</a>
 <div id="toastBox"></div>
 
 <script>
 /* ================= DATA ================= */
 const GAME_ICONS = {
   "Valorant":"🎯","League of Legends":"⚔️","CS2":"🔫","Fortnite":"🪂",
-  "Free Fire":"🔥","Genshin Impact":"⚡","Roblox":"🧱","Minecraft":"⛏️"
+  "Free Fire":"🔥","Genshin Impact":"⚡","Roblox":"🧱","Minecraft":"⛏️",
+  "Counter-Strike":"🔫","Rockstar":"🤠","Xbox Game Pass":"🎮","Clash Royale":"👑",
+  "Rainbow Six":"🛡️","Rocket League":"🚀","Brawl Stars":"⭐","EA FC":"⚽","Standoff 2":"💣"
 };
 
 // NOVO: URL base do backend Flask (conforme regra do projeto)
@@ -805,7 +866,15 @@ let ACCOUNTS = [
   {id:9, game:"CS2", title:"Águia Mestre · Skins básicas", price:249, rank:"Águia Mestre", level:0, skins:8, verified:true, tier:"raro", desc:"Boa conta para ranked, sem VAC ban, com algumas skins StatTrak de entrada."},
   {id:10, game:"Roblox", title:"Conta premium · Robux e itens", price:139, rank:"—", level:0, skins:0, verified:true, tier:"comum", desc:"Conta com assinatura premium ativa e diversos itens limitados de eventos."},
   {id:11, game:"Fortnite", title:"Coleção OG · Skins temporada 1-3", price:899, rank:"—", level:250, skins:120, verified:true, tier:"lendario", desc:"Uma das contas mais raras do catálogo: skins exclusivas das primeiras temporadas do jogo."},
-  {id:12, game:"Minecraft", title:"Conta Java + Bedrock", price:59, rank:"—", level:0, skins:0, verified:false, tier:"comum", desc:"Conta migrada com acesso Java e Bedrock, sem histórico de banimentos em servidores."}
+  {id:12, game:"Minecraft", title:"Conta Java + Bedrock", price:59, rank:"—", level:0, skins:0, verified:false, tier:"comum", desc:"Conta migrada com acesso Java e Bedrock, sem histórico de banimentos em servidores.", imagem:""},
+  {id:13, game:"Rockstar", title:"GTA Online · Nível 180 + dinheiro", price:349, rank:"—", level:180, skins:0, verified:true, tier:"epico", desc:"Conta Rockstar com GTA Online avançado, diversos veículos raros e propriedades desbloqueadas.", imagem:""},
+  {id:14, game:"Xbox Game Pass", title:"Ultimate · 12 meses ativos", price:279, rank:"—", level:0, skins:0, verified:true, tier:"raro", desc:"Assinatura Xbox Game Pass Ultimate com meses restantes, acesso a EA Play e catálogo completo.", imagem:""},
+  {id:15, game:"Clash Royale", title:"Nível 14 · Baralho maxado", price:189, rank:"Ligenda", level:14, skins:0, verified:true, tier:"epico", desc:"Conta com várias cartas maxadas, torre do rei alta e coleção de emotes exclusivos.", imagem:""},
+  {id:16, game:"Rainbow Six", title:"Diamante · Operadores completos", price:319, rank:"Diamante", level:150, skins:18, verified:true, tier:"epico", desc:"Todos os operadores desbloqueados, skins de armas raras e histórico limpo de partidas.", imagem:""},
+  {id:17, game:"Rocket League", title:"Grand Champion · Itens raros", price:229, rank:"Grand Champion", level:0, skins:25, verified:true, tier:"raro", desc:"Conta competitiva com itens de temporadas antigas e certificados de elite.", imagem:""},
+  {id:18, game:"Brawl Stars", title:"Nível 60 · Brawlers lendários", price:129, rank:"—", level:60, skins:14, verified:false, tier:"comum", desc:"Conta com vários brawlers lendários e míticos desbloqueados, taças elevadas.", imagem:""},
+  {id:19, game:"EA FC", title:"Ultimate Team · Time meta", price:259, rank:"—", level:0, skins:0, verified:true, tier:"raro", desc:"Conta com Ultimate Team avançado, jogadores meta e moedas acumuladas.", imagem:""},
+  {id:20, game:"Standoff 2", title:"Rank Elite · Skins premium", price:99, rank:"Elite", level:45, skins:10, verified:false, tier:"comum", desc:"Conta com skins premium de armas e rank elevado no competitivo.", imagem:""}
 ];
 
 async function loadAccounts(){
@@ -903,13 +972,18 @@ function renderGrid(){
         <span class="tier-tag ${escapeHtml(a.tier)}">${tierLabel(a.tier)}</span>
         ${a.verified ? '<span class="verified-tag">✓ Verificada</span>' : '<span class="verified-tag" style="color:var(--text-dim)">Em análise</span>'}
       </div>
-      <div class="card-thumb">${GAME_ICONS[a.game]||'🎮'}</div>
+      <div class="card-thumb">${a.imagem ? `<img src="${escapeHtml(a.imagem)}" alt="${escapeHtml(a.title)}" loading="lazy">` : (GAME_ICONS[a.game]||'🎮')}</div>
       <div class="game-name">${escapeHtml(a.game)}</div>
       <h3>${escapeHtml(a.title)}</h3>
       <div class="card-specs">
         <span class="spec-pill">${escapeHtml(a.rank)}</span>
         <span class="spec-pill">${escapeHtml(a.skins)} skins</span>
       </div>
+      <div class="card-footer">
+        <span class="price-tag">R$ ${a.price}</span>
+        <button type="button" class="btn btn-primary btn-sm add-to-cart" data-id="${a.id}">Adicionar</button>
+      </div>
+    </div>
   `).join('');
 
   grid.querySelectorAll('.card').forEach(card=>{
@@ -931,7 +1005,7 @@ function openProductModal(id){
   const a = ACCOUNTS.find(x=>x.id===id);
   activeProduct = a;
   document.getElementById('modalBody').innerHTML = `
-    <div class="modal-thumb">${GAME_ICONS[a.game]||'🎮'}</div>
+    <div class="modal-thumb">${a.imagem ? `<img src="${escapeHtml(a.imagem)}" alt="${escapeHtml(a.title)}" loading="lazy">` : (GAME_ICONS[a.game]||'🎮')}</div>
     <div class="modal-info">
       <div class="game-name">${escapeHtml(a.game)} ${a.verified?'· ✓ Verificada':''}</div>
       <h3>${escapeHtml(a.title)}</h3>
@@ -1001,7 +1075,7 @@ function renderDrawer(){
   } else {
     body.innerHTML = items.map(a=>`
       <div class="cart-item">
-        <div class="cart-thumb">${GAME_ICONS[a.game]||'🎮'}</div>
+        <div class="cart-thumb">${a.imagem ? `<img src="${escapeHtml(a.imagem)}" alt="${escapeHtml(a.title)}" loading="lazy">` : (GAME_ICONS[a.game]||'🎮')}</div>
         <div class="cart-item-info">
           <div class="game-name">${escapeHtml(a.game)}</div>
           <h4>${escapeHtml(a.title)}</h4>
@@ -1374,6 +1448,7 @@ function renderAdminList(contas){
             <td style="padding:8px;">${escapeHtml(c.status)}</td>
             <td style="padding:8px; text-align:right;">
               <button type="button" class="btn btn-ghost btn-sm admin-edit-btn" data-id="${c.id}">Editar</button>
+              <button type="button" class="btn btn-ghost btn-sm admin-delete-btn" data-id="${c.id}" data-titulo="${escapeHtml(c.titulo)}" style="color:var(--danger); border-color:var(--danger);">Excluir</button>
             </td>
           </tr>
         `).join('')}
@@ -1383,6 +1458,23 @@ function renderAdminList(contas){
   wrap.querySelectorAll('.admin-edit-btn').forEach(btn=>{
     btn.addEventListener('click', ()=> editarContaAdmin(parseInt(btn.dataset.id)));
   });
+  wrap.querySelectorAll('.admin-delete-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=> excluirContaAdmin(parseInt(btn.dataset.id), btn.dataset.titulo));
+  });
+}
+
+async function excluirContaAdmin(id, titulo){
+  if(!confirm(`Tem certeza que deseja excluir "${titulo}"? Essa ação não pode ser desfeita.`)) return;
+  try{
+    const res = await fetch(`${API_BASE}/api/admin/accounts/${id}`, {
+      method:'DELETE', credentials:'include'
+    });
+    const data = await res.json();
+    if(!res.ok){ showToast(data.erro || 'Não foi possível excluir a conta.'); return; }
+    showToast('Conta excluída!');
+    carregarContasAdmin();
+    loadAccounts().then(()=>{ renderCatStrip(); renderGrid(); });
+  }catch(err){ showToast('Backend indisponível no momento.'); }
 }
 
 function editarContaAdmin(id){
@@ -1401,6 +1493,8 @@ function editarContaAdmin(id){
   document.getElementById('adminTier').value = conta.tier;
   document.getElementById('adminPrice').value = conta.preco;
   document.getElementById('adminVerified').checked = !!conta.verificada;
+  document.getElementById('adminImage').value = conta.imagem || '';
+  document.getElementById('adminImagePreview').innerHTML = conta.imagem ? `<img src="${conta.imagem}" alt="Pré-visualização">` : 'Sem imagem';
   document.getElementById('adminDesc').value = conta.descricao || '';
   document.getElementById('adminLogin').value = '';
   document.getElementById('adminSenha').value = '';
@@ -1416,6 +1510,7 @@ function editarContaAdmin(id){
 function limparFormAdmin(){
   adminEditId = null;
   document.getElementById('adminForm').reset();
+  document.getElementById('adminImagePreview').innerHTML = 'Sem imagem';
   document.getElementById('adminGame').disabled = false;
   document.getElementById('adminFormTitle').textContent = 'Adicionar nova conta';
   document.getElementById('adminSubmitBtn').textContent = 'Adicionar conta';
@@ -1423,6 +1518,34 @@ function limparFormAdmin(){
   document.getElementById('adminStatusWrap').style.display = 'none';
 }
 document.getElementById('adminCancelEdit').addEventListener('click', limparFormAdmin);
+
+document.getElementById('adminImageFile').addEventListener('change', async (e)=>{
+  const file = e.target.files[0];
+  const preview = document.getElementById('adminImagePreview');
+  const hiddenInput = document.getElementById('adminImage');
+  if(!file) return;
+
+  preview.innerHTML = 'Enviando imagem...';
+  try{
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${API_BASE}/api/admin/upload-image`, {
+      method: 'POST', credentials: 'include', body: formData
+    });
+    const data = await res.json();
+    if(!res.ok){
+      preview.innerHTML = hiddenInput.value ? `<img src="${hiddenInput.value}" alt="Pré-visualização">` : 'Sem imagem';
+      showToast(data.erro || 'Não foi possível enviar a imagem.');
+      return;
+    }
+    hiddenInput.value = data.url;
+    preview.innerHTML = `<img src="${data.url}" alt="Pré-visualização">`;
+    showToast('Imagem enviada!');
+  }catch(err){
+    preview.innerHTML = 'Sem imagem';
+    showToast('Backend indisponível no momento.');
+  }
+});
 
 document.getElementById('adminForm').addEventListener('submit', async (e)=>{
   e.preventDefault();
@@ -1434,6 +1557,7 @@ document.getElementById('adminForm').addEventListener('submit', async (e)=>{
   const tier = document.getElementById('adminTier').value;
   const price = parseFloat(document.getElementById('adminPrice').value);
   const verified = document.getElementById('adminVerified').checked;
+  const imagem = document.getElementById('adminImage').value.trim();
   const desc = document.getElementById('adminDesc').value.trim();
   const login = document.getElementById('adminLogin').value.trim();
   const senha = document.getElementById('adminSenha').value.trim();
@@ -1453,6 +1577,7 @@ document.getElementById('adminForm').addEventListener('submit', async (e)=>{
         tier,
         preco: price,
         verificada: verified ? 1 : 0,
+        imagem,
         descricao: desc,
         status: document.getElementById('adminStatus').value
       };
@@ -1470,7 +1595,7 @@ document.getElementById('adminForm').addEventListener('submit', async (e)=>{
 
       res = await fetch(`${API_BASE}/api/admin/accounts`, {
         method:'POST', headers:{'Content-Type':'application/json'}, credentials:'include',
-        body: JSON.stringify({ game, title, rank, level, skins, tier, price, verified, desc, login, senha })
+        body: JSON.stringify({ game, title, rank, level, skins, tier, price, verified, imagem, desc, login, senha })
       });
     }
 

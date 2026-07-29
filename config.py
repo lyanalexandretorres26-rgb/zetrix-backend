@@ -14,14 +14,20 @@ Crie um arquivo .env na raiz do projeto (NUNCA versionar no git) com:
     DB_PASSWORD=troque_esta_senha
     DB_NAME=vaultplay
 
-    SECRET_KEY=xand2606@
+    SECRET_KEY=chave_gerada_com_secrets.token_hex(32)
     FERNET_KEY=chave_gerada_com_Fernet.generate_key()
 
-    MP_ACCESS_TOKEN=TEST-xxxxxxxx-xxxxxx   # TEST-5963347097577315-072414-1f42c9ae2c51fecccc0395e67e679d1d-60114903
-    MP_PUBLIC_KEY=TEST-xxxxxxxx-xxxxxx     #TEST-4428ad61-adf6-4bc3-861b-883837143132
+    MP_ACCESS_TOKEN=APP_USR-...
+    MP_PUBLIC_KEY=APP_USR-...
+    MP_WEBHOOK_SECRET=assinatura_secreta_do_painel_mercado_pago
+
+    CLOUDINARY_CLOUD_NAME=seu_cloud_name
+    CLOUDINARY_API_KEY=sua_api_key
+    CLOUDINARY_API_SECRET=sua_api_secret
 
     RESERVATION_MINUTES=15
-    FRONTEND_ORIGIN=http://127.0.0.1:5500  # origem do front-end estático, para CORS
+    FRONTEND_ORIGIN=https://seu-site.netlify.app
+    BACKEND_PUBLIC_URL=https://seu-backend.onrender.com
 """
 
 import os
@@ -47,8 +53,10 @@ class Config:
 
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
-    # Em produção com HTTPS, defina SESSION_COOKIE_SECURE=True via variável de ambiente
-    SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "false").lower() == "true"
+    # Site roda 100% em HTTPS (Render + Netlify), então isso fica fixo em True.
+    # Se um dia precisar testar localmente em HTTP puro, mude manualmente aqui
+    # (não deixe configurável por env var por engano em produção).
+    SESSION_COOKIE_SECURE = True
 
     # ---- Criptografia dos dados de login/senha das contas ----
     FERNET_KEY = os.environ.get("FERNET_KEY")
@@ -63,15 +71,27 @@ class Config:
     MP_PUBLIC_KEY = os.environ.get("MP_PUBLIC_KEY")
     if not MP_ACCESS_TOKEN:
         raise RuntimeError("MP_ACCESS_TOKEN não definido.")
-    MP_WEBHOOK_SECRET = os.environ.get("MP_WEBHOOK_SECRET") 
-    if not MP_WEBHOOK_SECRET:                              
+
+    MP_WEBHOOK_SECRET = os.environ.get("MP_WEBHOOK_SECRET")
+    if not MP_WEBHOOK_SECRET:
         raise RuntimeError("MP_WEBHOOK_SECRET não definido.")
+
+    # ---- Cloudinary (armazenamento das imagens das contas) ----
+    CLOUDINARY_CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME")
+    CLOUDINARY_API_KEY = os.environ.get("CLOUDINARY_API_KEY")
+    CLOUDINARY_API_SECRET = os.environ.get("CLOUDINARY_API_SECRET")
+    if not (CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET):
+        raise RuntimeError(
+            "Credenciais do Cloudinary não definidas. Configure CLOUDINARY_CLOUD_NAME, "
+            "CLOUDINARY_API_KEY e CLOUDINARY_API_SECRET (crie uma conta gratuita em "
+            "cloudinary.com e pegue os valores no Dashboard)."
+        )
 
     # ---- Regras de negócio ----
     RESERVATION_MINUTES = int(os.environ.get("RESERVATION_MINUTES", 15))
 
     # ---- CORS: origem do front-end estático ----
-    FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://127.0.0.1:5500")
+    FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "https://zetrixstore.com.br/")
 
     # URL pública do backend, usada nas notification_url do Mercado Pago
-    BACKEND_PUBLIC_URL = os.environ.get("BACKEND_PUBLIC_URL", "http://127.0.0.1:5000")
+    BACKEND_PUBLIC_URL = os.environ.get("BACKEND_PUBLIC_URL", "https://zetrix-backend.onrender.com")

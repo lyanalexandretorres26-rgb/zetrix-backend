@@ -27,31 +27,43 @@ Rotas principais:
     POST /api/sell
 
   Painel administrativo (is_admin=1):
-    GET  /api/admin/accounts
-    POST /api/admin/accounts
-    PUT  /api/admin/accounts/<id>
-    GET  /api/admin/orders
-    GET  /api/admin/sell-requests
-    POST /api/admin/sell-requests/<id>/approve
+    GET    /api/admin/accounts
+    POST   /api/admin/accounts
+    PUT    /api/admin/accounts/<id>
+    DELETE /api/admin/accounts/<id>
+    POST   /api/admin/upload-image
+    GET    /api/admin/orders
+    GET    /api/admin/sell-requests
+    POST   /api/admin/sell-requests/<id>/approve
 """
-from webhook_helper import validar_assinatura_webhook # type: ignore
-from functools import wraps
-from datetime import datetime
+import os
 import random
 import uuid
+from functools import wraps
+from datetime import datetime, timedelta, timezone
 
 from flask import Flask, request, jsonify, session, render_template
 from flask_cors import CORS
-from werkzeug.security import check_password_hash
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from werkzeug.security import check_password_hash, generate_password_hash
 import mercadopago
+import cloudinary
+import cloudinary.uploader
 
 from config import Config
 import db_helper as db
 from crypto_helper import encrypt_data, decrypt_data
+from webhook_helper import validar_assinatura_webhook
+
+cloudinary.config(
+    cloud_name=Config.CLOUDINARY_CLOUD_NAME,
+    api_key=Config.CLOUDINARY_API_KEY,
+    api_secret=Config.CLOUDINARY_API_SECRET,
+    secure=True,
+)
 
 app = Flask(__name__)
-from flask_limiter import Limiter
-from flask_limiter.util import get_remote_address
 
 limiter = Limiter(get_remote_address, app=app, default_limits=[])
 
@@ -65,6 +77,7 @@ app.config.update(
 # supports_credentials=True porque usamos cookie de sessão do Flask
 CORS(app, supports_credentials=True, origins=[Config.FRONTEND_ORIGIN])
 
+
 @app.after_request
 def adicionar_headers_seguranca(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -76,9 +89,11 @@ def adicionar_headers_seguranca(response):
 
 sdk = mercadopago.SDK(Config.MP_ACCESS_TOKEN)
 
+
 @app.route("/")
 def home():
     return render_template("index.html")
+
 
 # ============================================================
 # Helpers / decorators
@@ -118,22 +133,19 @@ def conta_to_json(row):
         "verified": bool(row["verificada"]),
         "tier": row["tier"],
         "desc": row["descricao"],
+        "imagem": row.get("imagem"),
     }
 
 
 # ============================================================
 # AUTENTICAÇÃO
-# Front-end: botão #loginBtn hoje só mostra um toast simulado.
-# Sugestão: reaproveitar a estrutura de modal existente (.overlay/.modal)
-# criando um novo overlay #authOverlay com um form simples (email/senha),
-# reutilizando as classes .form-grid, .btn, .btn-primary já existentes.
 # ============================================================
 @limiter.limit("3 per hour")
 @app.post("/api/auth/register")
 def register():
     data = request.get_json(silent=True)
     if data is None:
-      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
+        return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     nome = (data.get("nome") or "").strip()
     email = (data.get("email") or "").strip().lower()
     senha = data.get("senha") or ""
@@ -163,11 +175,12 @@ def register():
     return jsonify({"id": usuario_id, "nome": nome, "email": email})
 
 
+@limiter.limit("5 per minute")
 @app.post("/api/auth/login")
 def login():
     data = request.get_json(silent=True)
     if data is None:
-      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
+        return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     email = (data.get("email") or "").strip().lower()
     senha = data.get("senha") or ""
 
@@ -186,7 +199,7 @@ def login():
     session["is_admin"] = bool(usuario["is_admin"])
     return jsonify({"id": usuario["id"], "nome": usuario["nome"], "email": usuario["email"]})
 
-@limiter.limit("5 per minute")
+
 @app.post("/api/auth/logout")
 def logout():
     session.clear()
@@ -206,8 +219,6 @@ def me():
 
 # ============================================================
 # CATÁLOGO
-# Front-end: substitui o array const ACCOUNTS = [...] por um fetch
-# em renderGrid()/getFilteredSorted() na inicialização da página.
 # ============================================================
 @app.get("/api/accounts")
 def listar_contas():
@@ -241,15 +252,13 @@ def detalhe_conta(conta_id):
 
 # ============================================================
 # RESERVA (evita venda dupla enquanto o comprador finaliza o pagamento)
-# Front-end: chamar antes de abrir o modal de checkout (#checkoutOverlay),
-# tanto em "Comprar agora" (modalBuyNow) quanto em "Finalizar compra" (goCheckout).
 # ============================================================
 @app.post("/api/cart/reserve")
 @login_required
 def reservar():
     data = request.get_json(silent=True)
     if data is None:
-      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
+        return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     conta_id = data.get("conta_id")
     try:
         expira_em = db.reservar_conta(conta_id, session["usuario_id"])
@@ -261,20 +270,13 @@ def reservar():
 
 # ============================================================
 # CHECKOUT — MERCADO PAGO
-# Front-end: no clique de #confirmPurchase, em vez de simular o pedido
-# localmente, chamar /api/checkout/pix ou /api/checkout/card conforme
-# o valor selecionado em #checkoutPay, usando os componentes do SDK v2
-# do Mercado Pago (#form-checkout__cardNumber etc.) para tokenizar o cartão
-# no front-end — o número do cartão NUNCA deve chegar a este backend.
 # ============================================================
-from datetime import datetime, timedelta, timezone  # adicionar timedelta e timezone no import do topo
-
 @app.post("/api/checkout/pix")
 @login_required
 def checkout_pix():
     data = request.get_json(silent=True)
     if data is None:
-      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
+        return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     conta_id = data.get("conta_id")
     email = data.get("email")
 
@@ -296,12 +298,21 @@ def checkout_pix():
         "payer": {"email": email},
         "notification_url": f"{Config.BACKEND_PUBLIC_URL}/api/webhook/mercadopago",
         "external_reference": codigo_pedido,
-        "date_of_expiration": expira_em.strftime("%Y-%m-%dT%H:%M:%S.000%z"),
+        "date_of_expiration": expira_em.strftime("%Y-%m-%dT%H:%M:%S.000+00:00"),
     }
     request_options = mercadopago.config.RequestOptions()
     request_options.custom_headers = {"x-idempotency-key": str(uuid.uuid4())}
-    result = sdk.payment().create(payment_data, request_options)
-    payment = result["response"]
+
+    try:
+        result = sdk.payment().create(payment_data, request_options)
+        payment = result["response"]
+        if result["status"] not in (200, 201):
+            raise RuntimeError(payment.get("message", "Erro desconhecido do Mercado Pago."))
+    except Exception as e:
+        app.logger.error(f"Falha ao criar pagamento PIX (pedido {codigo_pedido}): {e}")
+        db.atualizar_status_pedido(pedido_id, "CANCELADO")
+        db.liberar_reserva(conta_id)
+        return jsonify({"erro": "Não foi possível gerar o PIX no momento. Tente novamente em instantes."}), 502
 
     db.atualizar_status_pedido(pedido_id, "PENDENTE", mp_payment_id=payment.get("id"))
 
@@ -324,7 +335,7 @@ def checkout_card():
     """
     data = request.get_json(silent=True)
     if data is None:
-      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
+        return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     conta_id = data.get("conta_id")
     card_token = data.get("card_token")
     installments = data.get("installments", 1)
@@ -335,7 +346,7 @@ def checkout_card():
 
     conta = db.buscar_conta_publica(conta_id)
     if not conta or conta["status"] != "RESERVADO" or conta["reservado_por"] != session["usuario_id"]:
-      return jsonify({"erro": "Reserve a conta antes de pagar."}), 409
+        return jsonify({"erro": "Reserve a conta antes de pagar."}), 409
 
     codigo_pedido = gerar_codigo_pedido()
     pedido_id = db.criar_pedido(
@@ -360,8 +371,17 @@ def checkout_card():
 
     request_options = mercadopago.config.RequestOptions()
     request_options.custom_headers = {"x-idempotency-key": str(uuid.uuid4())}
-    result = sdk.payment().create(payment_data, request_options)
-    payment = result["response"]
+
+    try:
+        result = sdk.payment().create(payment_data, request_options)
+        payment = result["response"]
+        if result["status"] not in (200, 201):
+            raise RuntimeError(payment.get("message", "Erro desconhecido do Mercado Pago."))
+    except Exception as e:
+        app.logger.error(f"Falha ao criar pagamento com cartão (pedido {codigo_pedido}): {e}")
+        db.atualizar_status_pedido(pedido_id, "CANCELADO")
+        db.liberar_reserva(conta_id)
+        return jsonify({"erro": "Pagamento recusado ou indisponível no momento. Tente novamente."}), 502
 
     db.atualizar_status_pedido(pedido_id, "PENDENTE", mp_payment_id=payment.get("id"))
 
@@ -387,8 +407,8 @@ def _confirmar_pagamento_aprovado(codigo_pedido, mp_payment_id):
     except db.ContaIndisponivelError:
         # Pagamento foi aprovado no Mercado Pago, mas a conta já não era
         # mais dele (vendida por outro pedido, ou reserva expirou). Não
-        # entrega, não marca como aprovado — só registra pra você conferir
-        # e, se for o caso, reembolsar manualmente esse comprador.
+        # entrega, não marca como aprovado — só registra pra conferência
+        # manual e eventual reembolso.
         db.registrar_log(pedido["usuario_id"], "CONFLITO_VENDA_DUPLA", f"pedido={codigo_pedido}")
         return
 
@@ -411,8 +431,13 @@ def webhook_mercadopago():
     if not payment_id:
         return jsonify({"ok": True}), 200  # notificação irrelevante (ex: teste)
 
-    result = sdk.payment().get(payment_id)
-    payment = result["response"]
+    try:
+        result = sdk.payment().get(payment_id)
+        payment = result["response"]
+    except Exception as e:
+        app.logger.error(f"Falha ao consultar pagamento {payment_id} no Mercado Pago: {e}")
+        return jsonify({"erro": "Falha ao consultar pagamento."}), 502
+
     codigo_pedido = payment.get("external_reference")
     status = payment.get("status")
 
@@ -445,16 +470,6 @@ def credenciais_pedido(codigo_pedido):
     """
     Entrega os dados de acesso da conta comprada. Só retorna dados se o
     pedido pertence ao usuário logado E está APROVADO.
-
-    Front-end: reutilizar o bloco #checkoutSuccessStep (dentro de
-    #checkoutOverlay) para exibir login/senha. Sugestão de inserção:
-    logo abaixo do elemento #orderCode, adicionar um bloco (inicialmente
-    oculto) do tipo:
-        <div id="deliveredCredentials" class="modal-spec" style="display:none; text-align:left;">
-          <span>Login</span><b id="deliveredLogin"></b>
-          <span>Senha</span><b id="deliveredPassword"></b>
-        </div>
-    e preenchê-lo com o resultado desta rota.
     """
     pedido = db.buscar_pedido(codigo_pedido=codigo_pedido)
     if not pedido or pedido["usuario_id"] != session["usuario_id"]:
@@ -474,15 +489,12 @@ def credenciais_pedido(codigo_pedido):
 
 # ============================================================
 # VENDER CONTA
-# Front-end: substitui o handler de #sellForm que hoje só mostra
-# um toast — passa a enviar um POST real mantendo os mesmos campos
-# (sellGame, sellRank, sellPrice, sellEmail, sellDesc).
 # ============================================================
 @app.post("/api/sell")
 def enviar_anuncio():
     data = request.get_json(silent=True)
     if data is None:
-      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
+        return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     email = (data.get("email") or "").strip()
     if not email:
         return jsonify({"erro": "Informe um e-mail de contato."}), 400
@@ -528,7 +540,13 @@ def admin_listar_contas():
 def admin_criar_conta():
     data = request.get_json(silent=True)
     if data is None:
-      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
+        return jsonify({"erro": "Content-Type deve ser application/json."}), 415
+
+    obrigatorios = ["game", "title", "price", "login", "senha"]
+    faltando = [campo for campo in obrigatorios if not data.get(campo)]
+    if faltando:
+        return jsonify({"erro": f"Campos obrigatórios ausentes: {', '.join(faltando)}"}), 400
+
     conn = db.get_connection()
     try:
         cur = conn.cursor()
@@ -544,9 +562,9 @@ def admin_criar_conta():
         cur.execute(
             """
             INSERT INTO contas (categoria_id, titulo, rank_nivel, nivel, qtd_skins, tier,
-                                 preco, verificada, descricao, login_criptografado,
+                                 preco, verificada, descricao, imagem, login_criptografado,
                                  senha_criptografada, status)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'DISPONIVEL')
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'DISPONIVEL')
             """,
             (
                 categoria_id,
@@ -558,6 +576,7 @@ def admin_criar_conta():
                 data["price"],
                 1 if data.get("verified") else 0,
                 data.get("desc", ""),
+                data.get("imagem") or None,
                 encrypt_data(data["login"]),
                 encrypt_data(data["senha"]),
             ),
@@ -576,10 +595,10 @@ def admin_criar_conta():
 def admin_atualizar_conta(conta_id):
     data = request.get_json(silent=True)
     if data is None:
-      return jsonify({"erro": "Content-Type deve ser application/json."}), 415
+        return jsonify({"erro": "Content-Type deve ser application/json."}), 415
     campos, valores = [], []
 
-    mapa_simples = ["titulo", "rank_nivel", "nivel", "qtd_skins", "tier", "preco", "verificada", "descricao", "status"]
+    mapa_simples = ["titulo", "rank_nivel", "nivel", "qtd_skins", "tier", "preco", "verificada", "descricao", "imagem", "status"]
     for campo in mapa_simples:
         if campo in data:
             campos.append(f"{campo} = %s")
@@ -606,6 +625,60 @@ def admin_atualizar_conta(conta_id):
 
     db.registrar_log(session["usuario_id"], "CONTA_ATUALIZADA", f"conta_id={conta_id}")
     return jsonify({"ok": True})
+
+
+@app.delete("/api/admin/accounts/<int:conta_id>")
+@admin_required
+def admin_excluir_conta(conta_id):
+    try:
+        apagou = db.excluir_conta(conta_id)
+    except db.ContaVinculadaAPedidoError as e:
+        return jsonify({"erro": str(e)}), 409
+
+    if not apagou:
+        return jsonify({"erro": "Conta não encontrada."}), 404
+
+    db.registrar_log(session["usuario_id"], "CONTA_EXCLUIDA", f"conta_id={conta_id}")
+    return jsonify({"ok": True})
+
+
+ALLOWED_IMAGE_MIMETYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+@app.post("/api/admin/upload-image")
+@admin_required
+def admin_upload_imagem():
+    """
+    Recebe um arquivo de imagem (multipart/form-data, campo "file"), envia
+    pro Cloudinary e devolve a URL pública permanente. O front-end salva essa
+    URL no campo `imagem` da conta (via POST/PUT /api/admin/accounts).
+    """
+    arquivo = request.files.get("file")
+    if not arquivo or arquivo.filename == "":
+        return jsonify({"erro": "Nenhum arquivo enviado."}), 400
+
+    if arquivo.mimetype not in ALLOWED_IMAGE_MIMETYPES:
+        return jsonify({"erro": "Formato inválido. Envie JPG, PNG, WEBP ou GIF."}), 400
+
+    arquivo.seek(0, os.SEEK_END)
+    tamanho = arquivo.tell()
+    arquivo.seek(0)
+    if tamanho > MAX_IMAGE_SIZE_BYTES:
+        return jsonify({"erro": "Imagem muito grande (máximo de 5MB)."}), 400
+
+    try:
+        resultado = cloudinary.uploader.upload(
+            arquivo,
+            folder="vaultplay/contas",
+            resource_type="image",
+        )
+    except Exception:
+        return jsonify({"erro": "Falha ao enviar a imagem. Tente novamente."}), 502
+
+    url = resultado.get("secure_url")
+    db.registrar_log(session["usuario_id"], "IMAGEM_ENVIADA", url or "")
+    return jsonify({"url": url})
 
 
 @app.get("/api/admin/orders")
