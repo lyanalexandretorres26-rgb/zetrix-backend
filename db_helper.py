@@ -38,21 +38,48 @@ def release_expired_reservations():
     Devolve para DISPONIVEL toda conta RESERVADO cujo prazo
     (data_expiracao_reserva) já passou. Chamada antes de qualquer
     leitura do catálogo e antes de cada tentativa de reserva.
+
+    IMPORTANTE: também marca como EXPIRADO qualquer pedido PENDENTE
+    ligado a essas contas. Antes disso, se o cliente abandonava o
+    checkout (ou o webhook do Mercado Pago nunca chegava), a conta
+    voltava a ficar visível na vitrine normalmente, mas o pedido dele
+    ficava PENDENTE pra sempre — e a tela "Meus Pedidos" nunca mostrava
+    que aquela compra tinha sido perdida/expirada.
     """
     conn = get_connection()
     try:
-        cur = conn.cursor()
+        cur = conn.cursor(dictionary=True)
         cur.execute(
             """
-            UPDATE contas
-               SET status = 'DISPONIVEL',
-                   reservado_por = NULL,
-                   data_expiracao_reserva = NULL
+            SELECT id FROM contas
              WHERE status = 'RESERVADO'
                AND data_expiracao_reserva IS NOT NULL
                AND data_expiracao_reserva < NOW()
             """
         )
+        expiradas = [row["id"] for row in cur.fetchall()]
+
+        if expiradas:
+            placeholders = ",".join(["%s"] * len(expiradas))
+            cur.execute(
+                f"""
+                UPDATE contas
+                   SET status = 'DISPONIVEL',
+                       reservado_por = NULL,
+                       data_expiracao_reserva = NULL
+                 WHERE id IN ({placeholders})
+                """,
+                expiradas,
+            )
+            cur.execute(
+                f"""
+                UPDATE pedidos
+                   SET status = 'EXPIRADO'
+                 WHERE conta_id IN ({placeholders})
+                   AND status = 'PENDENTE'
+                """,
+                expiradas,
+            )
         conn.commit()
     finally:
         conn.close()
@@ -64,6 +91,12 @@ def release_expired_reservations():
 def listar_contas_disponiveis(categoria_nome=None, tiers=None, preco_min=None,
                                preco_max=None, apenas_verificadas=False,
                                busca=None, ordenacao="relevance"):
+    """
+    Lista as contas da vitrine pública. Inclui tanto DISPONIVEL quanto
+    VENDIDO (pra a conta vendida continuar aparecendo no catálogo, só que
+    com layout diferente no front-end) — RESERVADO fica de fora, porque
+    é um estado transitório de alguém no meio do checkout.
+    """
     release_expired_reservations()
 
     conn = get_connection()
@@ -71,10 +104,11 @@ def listar_contas_disponiveis(categoria_nome=None, tiers=None, preco_min=None,
         cur = conn.cursor(dictionary=True)
         sql = """
             SELECT c.id, c.titulo, c.rank_nivel, c.nivel, c.qtd_skins, c.tier,
-                   c.preco, c.verificada, c.descricao, c.imagem, cat.nome AS jogo, cat.icone
+                   c.preco, c.verificada, c.descricao, c.imagem, c.status,
+                   cat.nome AS jogo, cat.icone
               FROM contas c
               JOIN categorias cat ON cat.id = c.categoria_id
-             WHERE c.status = 'DISPONIVEL'
+             WHERE c.status IN ('DISPONIVEL','VENDIDO')
         """
         params = []
 
@@ -103,12 +137,13 @@ def listar_contas_disponiveis(categoria_nome=None, tiers=None, preco_min=None,
             like = f"%{busca}%"
             params.extend([like, like, like])
 
+        # Vendidas sempre por último, independente da ordenação escolhida
         if ordenacao == "price-asc":
-            sql += " ORDER BY c.preco ASC"
+            sql += " ORDER BY (c.status = 'VENDIDO') ASC, c.preco ASC"
         elif ordenacao == "price-desc":
-            sql += " ORDER BY c.preco DESC"
+            sql += " ORDER BY (c.status = 'VENDIDO') ASC, c.preco DESC"
         else:
-            sql += " ORDER BY c.criado_em DESC"
+            sql += " ORDER BY (c.status = 'VENDIDO') ASC, c.criado_em DESC"
 
         cur.execute(sql, params)
         return cur.fetchall()
@@ -343,6 +378,34 @@ def buscar_pedido(pedido_id=None, mp_payment_id=None, codigo_pedido=None):
         else:
             return None
         return cur.fetchone()
+    finally:
+        conn.close()
+
+
+def listar_pedidos_usuario(usuario_id: int):
+    """
+    Pedidos do próprio comprador, do mais recente para o mais antigo.
+    Usado pela tela "Meus Pedidos" no front-end, para o cliente conseguir
+    ver o status da compra e resgatar os dados de acesso a qualquer
+    momento — mesmo que tenha fechado a aba de checkout antes do
+    pagamento confirmar.
+    """
+    conn = get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute(
+            """
+            SELECT p.codigo_pedido, p.status, p.valor, p.forma_pagamento, p.criado_em,
+                   c.titulo AS conta_titulo, cat.nome AS jogo
+              FROM pedidos p
+              JOIN contas c ON c.id = p.conta_id
+              JOIN categorias cat ON cat.id = c.categoria_id
+             WHERE p.usuario_id = %s
+             ORDER BY p.criado_em DESC
+            """,
+            (usuario_id,),
+        )
+        return cur.fetchall()
     finally:
         conn.close()
 

@@ -134,6 +134,7 @@ def conta_to_json(row):
         "tier": row["tier"],
         "desc": row["descricao"],
         "imagem": row.get("imagem"),
+        "status": row.get("status", "DISPONIVEL"),
     }
 
 
@@ -461,7 +462,47 @@ def status_pedido(codigo_pedido):
     pedido = db.buscar_pedido(codigo_pedido=codigo_pedido)
     if not pedido or pedido["usuario_id"] != session["usuario_id"]:
         return jsonify({"erro": "Pedido não encontrado."}), 404
+
+    # Rede de segurança: normalmente é o webhook do Mercado Pago que confirma
+    # a venda. Mas se o webhook não chegar por qualquer motivo (URL do
+    # back-end fora do ar no momento, timeout, assinatura mal configurada),
+    # o pedido ficava PENDENTE pra sempre e o cliente nunca recebia a conta.
+    # Aqui, enquanto o cliente está com a tela de pagamento aberta esperando,
+    # a gente reconsulta o pagamento direto na API do Mercado Pago também.
+    if pedido["status"] == "PENDENTE" and pedido.get("mp_payment_id"):
+        try:
+            result = sdk.payment().get(pedido["mp_payment_id"])
+            payment = result["response"]
+            mp_status = payment.get("status")
+            if mp_status == "approved":
+                _confirmar_pagamento_aprovado(codigo_pedido, pedido["mp_payment_id"])
+                pedido = db.buscar_pedido(codigo_pedido=codigo_pedido)
+            elif mp_status in ("rejected", "cancelled"):
+                db.liberar_reserva(pedido["conta_id"])
+                db.atualizar_status_pedido(pedido["id"], "CANCELADO", mp_payment_id=pedido["mp_payment_id"])
+                pedido = db.buscar_pedido(codigo_pedido=codigo_pedido)
+        except Exception as e:
+            app.logger.warning(f"Reconciliação de status falhou p/ pedido {codigo_pedido}: {e}")
+
     return jsonify({"status": pedido["status"], "codigo_pedido": codigo_pedido})
+
+
+@app.get("/api/orders/mine")
+@login_required
+def meus_pedidos():
+    """
+    Lista os pedidos do usuário logado, usada pela tela "Meus Pedidos" do
+    front-end. Garante que o cliente sempre consiga voltar depois e ver
+    o status da compra / resgatar os dados de acesso, mesmo que tenha
+    fechado a aba de checkout antes do pagamento confirmar.
+    """
+    pedidos = db.listar_pedidos_usuario(session["usuario_id"])
+    for p in pedidos:
+        if p.get("criado_em"):
+            p["criado_em"] = p["criado_em"].isoformat()
+        if p.get("valor") is not None:
+            p["valor"] = float(p["valor"])
+    return jsonify(pedidos)
 
 
 @app.get("/api/orders/<codigo_pedido>/credentials")

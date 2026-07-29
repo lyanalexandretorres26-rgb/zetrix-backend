@@ -246,6 +246,10 @@
   .tier-tag.epico{background:var(--accent-soft); color:#b79bff;}
   .tier-tag.lendario{background:rgba(245,185,66,.16); color:var(--tier-lendario);}
   .verified-tag{display:flex; align-items:center; gap:5px; font-size:11px; color:var(--teal); font-weight:700;}
+  .sold-tag{display:flex; align-items:center; gap:5px; font-size:11px; color:var(--danger); font-weight:800; text-transform:uppercase; letter-spacing:.03em;}
+  .card.sold{background:#15161B; filter:grayscale(.5); opacity:.65;}
+  .card.sold:hover{transform:none; box-shadow:none;}
+  .card.sold .card-thumb{filter:grayscale(1);}
   .card-thumb{
     aspect-ratio:16/10; border-radius:10px; margin-bottom:14px;
     background:linear-gradient(160deg,#20232d,#161821);
@@ -483,6 +487,31 @@
   }
   .credentials-box .cred-row{display:flex; justify-content:space-between; padding:6px 0; font-size:13.5px;}
   .credentials-box .cred-row b{font-family:'JetBrains Mono'; font-size:13px;}
+
+  /* ---------- MEUS PEDIDOS ---------- */
+  .order-card{
+    border:1px solid var(--border-soft); border-radius:12px; padding:16px 18px; margin-bottom:12px;
+    background:var(--panel-alt); transition:.15s ease;
+  }
+  .order-card-top{display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px;}
+  .order-card h4{font-size:15px; font-weight:700; text-transform:none; margin-bottom:3px;}
+  .order-card .game-name{font-size:11px; color:var(--text-dim); text-transform:uppercase; font-weight:700; letter-spacing:.05em;}
+  .order-meta{font-size:12px; color:var(--text-dim); margin-top:6px;}
+  .status-pill{
+    display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:800;
+    padding:5px 11px; border-radius:99px; white-space:nowrap; text-transform:uppercase; letter-spacing:.03em;
+  }
+  /* Pagamento em análise: neutro/âmbar, deixa claro que ainda NÃO é a conta liberada */
+  .order-card.pendente{background:var(--panel-alt); border-color:rgba(245,185,66,.35);}
+  .status-pill.pendente{background:rgba(245,185,66,.14); color:#F5B942;}
+  /* Aprovado: card claramente mais destacado/"iluminado" — é aqui que a conta é entregue */
+  .order-card.aprovado{background:linear-gradient(160deg, rgba(45,212,191,.10), var(--panel-alt)); border-color:rgba(45,212,191,.45);}
+  .status-pill.aprovado{background:rgba(45,212,191,.16); color:var(--teal);}
+  /* Cancelado/expirado: escurecido e apagado — reforça visualmente que não vale mais nada */
+  .order-card.cancelado, .order-card.expirado{background:#16171c; border-color:var(--border-soft); opacity:.6;}
+  .status-pill.cancelado, .status-pill.expirado{background:rgba(239,90,90,.14); color:var(--danger);}
+  .order-cred-toggle{margin-top:10px;}
+  .orders-empty{text-align:center; padding:50px 10px; color:var(--text-dim); font-size:13.5px;}
 </style>
 </head>
 <body>
@@ -756,6 +785,22 @@
   </div>
 </div>
 
+<!-- Meus Pedidos (NOVO — o cliente consegue ver o status da compra e resgatar
+     login/senha a qualquer momento, mesmo se tiver fechado a tela de checkout
+     antes do pagamento confirmar) -->
+<div class="overlay" id="ordersOverlay">
+  <div class="modal" style="max-width:640px;">
+    <button class="modal-close" id="closeOrders">✕</button>
+    <div style="padding:30px;">
+      <h3 style="font-size:20px; margin-bottom:4px;">Meus pedidos</h3>
+      <p style="color:var(--text-muted); font-size:13px; margin-bottom:20px;">
+        Acompanhe o status das suas compras. Assim que o pagamento for aprovado, os dados de acesso aparecem aqui.
+      </p>
+      <div id="ordersList"></div>
+    </div>
+  </div>
+</div>
+
 <!-- Cart Drawer -->
 <div class="drawer-overlay" id="drawerOverlay"></div>
 <div class="drawer" id="cartDrawer">
@@ -966,11 +1011,15 @@ function renderGrid(){
     return;
   }
 
-  grid.innerHTML = list.map(a=>`
-    <div class="card" data-tier="${escapeHtml(a.tier)}" data-id="${a.id}">
+  grid.innerHTML = list.map(a=>{
+    const vendida = a.status === 'VENDIDO';
+    return `
+    <div class="card ${vendida ? 'sold' : ''}" data-tier="${escapeHtml(a.tier)}" data-id="${a.id}">
       <div class="card-top">
         <span class="tier-tag ${escapeHtml(a.tier)}">${tierLabel(a.tier)}</span>
-        ${a.verified ? '<span class="verified-tag">✓ Verificada</span>' : '<span class="verified-tag" style="color:var(--text-dim)">Em análise</span>'}
+        ${vendida
+          ? '<span class="sold-tag">✕ Vendida</span>'
+          : (a.verified ? '<span class="verified-tag">✓ Verificada</span>' : '<span class="verified-tag" style="color:var(--text-dim)">Em análise</span>')}
       </div>
       <div class="card-thumb">${a.imagem ? `<img src="${escapeHtml(a.imagem)}" alt="${escapeHtml(a.title)}" loading="lazy">` : (GAME_ICONS[a.game]||'🎮')}</div>
       <div class="game-name">${escapeHtml(a.game)}</div>
@@ -981,10 +1030,12 @@ function renderGrid(){
       </div>
       <div class="card-footer">
         <span class="price-tag">R$ ${a.price}</span>
-        <button type="button" class="btn btn-primary btn-sm add-to-cart" data-id="${a.id}">Adicionar</button>
+        ${vendida
+          ? '<button type="button" class="btn btn-ghost btn-sm" disabled style="opacity:.5; cursor:not-allowed;">Vendida</button>'
+          : `<button type="button" class="btn btn-primary btn-sm add-to-cart" data-id="${a.id}">Adicionar</button>`}
       </div>
     </div>
-  `).join('');
+  `;}).join('');
 
   grid.querySelectorAll('.card').forEach(card=>{
     card.addEventListener('click', (e)=>{
@@ -1004,12 +1055,13 @@ function renderGrid(){
 function openProductModal(id){
   const a = ACCOUNTS.find(x=>x.id===id);
   activeProduct = a;
+  const vendida = a.status === 'VENDIDO';
   document.getElementById('modalBody').innerHTML = `
-    <div class="modal-thumb">${a.imagem ? `<img src="${escapeHtml(a.imagem)}" alt="${escapeHtml(a.title)}" loading="lazy">` : (GAME_ICONS[a.game]||'🎮')}</div>
+    <div class="modal-thumb" style="${vendida ? 'filter:grayscale(1); opacity:.6;' : ''}">${a.imagem ? `<img src="${escapeHtml(a.imagem)}" alt="${escapeHtml(a.title)}" loading="lazy">` : (GAME_ICONS[a.game]||'🎮')}</div>
     <div class="modal-info">
-      <div class="game-name">${escapeHtml(a.game)} ${a.verified?'· ✓ Verificada':''}</div>
+      <div class="game-name">${escapeHtml(a.game)} ${vendida ? '· <span style="color:var(--danger)">✕ Vendida</span>' : (a.verified?'· ✓ Verificada':'')}</div>
       <h3>${escapeHtml(a.title)}</h3>
-      <div class="modal-price">R$ ${a.price}<small>Pagamento único, entrega imediata</small></div>
+      <div class="modal-price">R$ ${a.price}<small>${vendida ? 'Esta conta já foi vendida' : 'Pagamento único, entrega imediata'}</small></div>
       <div class="modal-specs">
         <div class="modal-spec"><span>Rank</span><b>${escapeHtml(a.rank)}</b></div>
         <div class="modal-spec"><span>Nível</span><b>${escapeHtml(a.level) || '—'}</b></div>
@@ -1018,17 +1070,21 @@ function openProductModal(id){
       </div>
       <p class="modal-desc">${escapeHtml(a.desc)}</p>
       <div class="modal-actions">
-        <button class="btn btn-ghost full-btn" id="modalAddCart">Adicionar ao carrinho</button>
-        <button class="btn btn-primary full-btn" id="modalBuyNow">Comprar agora</button>
+        ${vendida
+          ? '<button class="btn btn-ghost full-btn" disabled style="opacity:.5; cursor:not-allowed;">Conta indisponível</button>'
+          : `<button class="btn btn-ghost full-btn" id="modalAddCart">Adicionar ao carrinho</button>
+             <button class="btn btn-primary full-btn" id="modalBuyNow">Comprar agora</button>`}
       </div>
       <div class="security-note">🛡️ <span>Conta protegida por garantia de 7 dias contra recuperação indevida pelo vendedor original.</span></div>
     </div>
   `;
-  document.getElementById('modalAddCart').addEventListener('click', ()=>{ addToCart(a.id); });
-  document.getElementById('modalBuyNow').addEventListener('click', ()=>{
-    addToCart(a.id, true);
-    openCheckout();
-  });
+  if(!vendida){
+    document.getElementById('modalAddCart').addEventListener('click', ()=>{ addToCart(a.id); });
+    document.getElementById('modalBuyNow').addEventListener('click', ()=>{
+      addToCart(a.id, true);
+      openCheckout();
+    });
+  }
   document.getElementById('productOverlay').classList.add('active');
 }
 document.getElementById('closeModal').addEventListener('click', ()=> document.getElementById('productOverlay').classList.remove('active'));
@@ -1342,9 +1398,91 @@ document.getElementById('hamburgerBtn').addEventListener('click', ()=>{
 });
 
 document.getElementById('loginBtn').addEventListener('click', ()=>{
-  if(currentUser){ showToast(`Logado como ${currentUser.id ? 'usuário #'+currentUser.id : ''}`); return; }
+  if(currentUser){ openOrdersModal(); return; }
   document.getElementById('authOverlay').classList.add('active');
 });
+
+document.getElementById('closeOrders').addEventListener('click', ()=> document.getElementById('ordersOverlay').classList.remove('active'));
+document.getElementById('ordersOverlay').addEventListener('click', (e)=>{ if(e.target.id==='ordersOverlay') e.currentTarget.classList.remove('active'); });
+
+const STATUS_LABEL = {
+  PENDENTE: 'Pagamento em análise',
+  APROVADO: 'Conta liberada',
+  CANCELADO: 'Cancelado',
+  EXPIRADO: 'Expirado'
+};
+
+function formatDateBR(iso){
+  try{ return new Date(iso).toLocaleString('pt-BR'); }catch(e){ return ''; }
+}
+
+async function openOrdersModal(){
+  document.getElementById('ordersOverlay').classList.add('active');
+  const list = document.getElementById('ordersList');
+  list.innerHTML = `<div class="orders-empty">Carregando seus pedidos...</div>`;
+
+  let pedidos = [];
+  try{
+    const res = await fetch(`${API_BASE}/api/orders/mine`, { credentials:'include' });
+    if(!res.ok) throw new Error('falha');
+    pedidos = await res.json();
+  }catch(err){
+    list.innerHTML = `<div class="orders-empty">Não foi possível carregar seus pedidos agora. Tente novamente em instantes.</div>`;
+    return;
+  }
+
+  if(pedidos.length === 0){
+    list.innerHTML = `<div class="orders-empty">Você ainda não tem nenhum pedido.</div>`;
+    return;
+  }
+
+  list.innerHTML = pedidos.map(p=>{
+    const statusClass = p.status.toLowerCase();
+    return `
+    <div class="order-card ${statusClass}" data-codigo="${escapeHtml(p.codigo_pedido)}">
+      <div class="order-card-top">
+        <div>
+          <div class="game-name">${escapeHtml(p.jogo)}</div>
+          <h4>${escapeHtml(p.conta_titulo)}</h4>
+        </div>
+        <span class="status-pill ${statusClass}">${STATUS_LABEL[p.status] || p.status}</span>
+      </div>
+      <div class="order-meta">
+        Pedido ${escapeHtml(p.codigo_pedido)} · R$ ${Number(p.valor).toFixed(2)} · ${formatDateBR(p.criado_em)}
+      </div>
+      ${p.status === 'APROVADO' ? `
+        <div class="order-cred-toggle">
+          <button type="button" class="btn btn-primary btn-sm reveal-order-cred" data-codigo="${escapeHtml(p.codigo_pedido)}">Ver dados de acesso</button>
+        </div>
+        <div class="credentials-box" id="cred-${escapeHtml(p.codigo_pedido)}" style="display:none;"></div>
+      ` : ''}
+    </div>`;
+  }).join('');
+
+  list.querySelectorAll('.reveal-order-cred').forEach(btn=>{
+    btn.addEventListener('click', async ()=>{
+      const codigo = btn.dataset.codigo;
+      const box = document.getElementById(`cred-${codigo}`);
+      btn.disabled = true;
+      btn.textContent = 'Carregando...';
+      try{
+        const res = await fetch(`${API_BASE}/api/orders/${codigo}/credentials`, { credentials:'include' });
+        const data = await res.json();
+        if(!res.ok){ showToast(data.erro || 'Não foi possível carregar os dados de acesso.'); btn.disabled=false; btn.textContent='Ver dados de acesso'; return; }
+        box.innerHTML = `
+          <div class="cred-row"><span>Login</span><b>${escapeHtml(data.login)}</b></div>
+          <div class="cred-row"><span>Senha</span><b>${escapeHtml(data.senha)}</b></div>
+        `;
+        box.style.display = 'block';
+        btn.style.display = 'none';
+      }catch(err){
+        showToast('Backend indisponível no momento.');
+        btn.disabled = false;
+        btn.textContent = 'Ver dados de acesso';
+      }
+    });
+  });
+}
 document.getElementById('closeAuth').addEventListener('click', ()=> document.getElementById('authOverlay').classList.remove('active'));
 document.getElementById('authOverlay').addEventListener('click', (e)=>{ if(e.target.id==='authOverlay') e.currentTarget.classList.remove('active'); });
 
