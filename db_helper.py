@@ -27,7 +27,25 @@ _pool = pooling.MySQLConnectionPool(
 
 
 def get_connection():
-    return _pool.get_connection()
+    """
+    Pega uma conexão do pool, mas antes valida se ela ainda está viva.
+    Sem isso, se o servidor MySQL fechar uma conexão parada (comum em
+    planos gratuitos/baratos, por wait_timeout), o pool continua
+    entregando essa conexão "morta" e a primeira query quebra com
+    'Lost connection to MySQL server during query' — o que travava a
+    requisição inteira até dar 504.
+    """
+    conn = _pool.get_connection()
+    try:
+        conn.ping(reconnect=True, attempts=1, delay=0)
+    except mysql.connector.Error:
+        # não deu pra reaproveitar: fecha e pega outra do pool
+        try:
+            conn.close()
+        except mysql.connector.Error:
+            pass
+        conn = _pool.get_connection()
+    return conn
 
 
 # ------------------------------------------------------------
