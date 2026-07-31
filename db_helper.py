@@ -126,7 +126,10 @@ def listar_contas_disponiveis(categoria_nome=None, tiers=None, preco_min=None,
                    cat.nome AS jogo, cat.icone
               FROM contas c
               JOIN categorias cat ON cat.id = c.categoria_id
-             WHERE c.status IN ('DISPONIVEL','VENDIDO')
+             WHERE (
+                    c.status = 'DISPONIVEL'
+                 OR (c.status = 'VENDIDO' AND c.atualizado_em > (NOW() - INTERVAL 20 MINUTE))
+             )
         """
         params = []
 
