@@ -221,6 +221,24 @@ def me():
 # ============================================================
 # CATÁLOGO
 # ============================================================
+@app.get("/api/categories")
+def listar_categorias():
+    """
+    Lista os jogos/categorias cadastrados no banco. Usada pelo Painel Admin
+    pra preencher o seletor de jogo com os jogos que realmente existem no
+    site — em vez de deixar o admin digitar livremente e arriscar criar
+    categorias duplicadas/digitadas errado (ex: "valorant" vs "Valorant").
+    """
+    conn = db.get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT id, nome, icone FROM categorias ORDER BY nome ASC")
+        rows = cur.fetchall()
+    finally:
+        conn.close()
+    return jsonify(rows)
+
+
 @app.get("/api/accounts")
 def listar_contas():
     game = request.args.get("game")
