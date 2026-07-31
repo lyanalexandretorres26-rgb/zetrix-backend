@@ -743,8 +743,9 @@ def admin_upload_imagem():
             folder="vaultplay/contas",
             resource_type="image",
         )
-    except Exception:
-        return jsonify({"erro": "Falha ao enviar a imagem. Tente novamente."}), 502
+    except Exception as e:
+        app.logger.error(f"Falha no upload pro Cloudinary: {e}")
+        return jsonify({"erro": f"Falha ao enviar a imagem: {e}"}), 502
 
     url = resultado.get("secure_url")
     db.registrar_log(session["usuario_id"], "IMAGEM_ENVIADA", url or "")
